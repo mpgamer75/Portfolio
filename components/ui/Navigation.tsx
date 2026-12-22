@@ -162,15 +162,19 @@ export default function Navigation() {
   return (
     <nav
       ref={rootRef}
-      className={`fixed top-0 left-0 right-0 z-nav border-b transition-[background-color,border-color,box-shadow] duration-300 ${
-        solid
-          ? 'bg-cyber-darker border-cyber-primary/10 shadow-lg'
-          : 'bg-transparent border-transparent'
-      }`}
+      className="pointer-events-none fixed inset-x-0 top-0 z-nav px-3 pt-3 sm:px-4"
       aria-label="Primary"
     >
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between h-16">
+      {/* A capsule that tightens and fills once the page moves. Opaque, not
+          blurred: backdrop-filter over the WebGL layer costs a frame each scroll. */}
+      <div
+        className={`pointer-events-auto mx-auto overflow-hidden rounded-2xl border transition-[max-width,background-color,border-color,box-shadow] duration-500 ease-out ${
+          solid
+            ? 'max-w-4xl border-cyber-primary/15 bg-cyber-darker shadow-[0_12px_40px_-12px_rgba(0,0,0,0.9)]'
+            : 'max-w-7xl border-transparent bg-transparent'
+        }`}
+      >
+        <div className="flex h-14 items-center justify-between px-4 sm:px-5">
           <a
             href="#home"
             className="text-2xl font-bold text-cyber-primary font-mono hover:text-cyber-brand transition-colors"
@@ -231,7 +235,6 @@ export default function Navigation() {
             </button>
           </div>
         </div>
-      </div>
 
       {/* Mobile menu: fade + slide only. Animating `height: auto` made framer-motion
           measure the element with a scrollTo(0,0) round-trip, which cancelled the
@@ -245,7 +248,7 @@ export default function Navigation() {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -8 }}
             transition={{ duration: 0.18 }}
-            className="md:hidden bg-cyber-darker border-t border-cyber-primary/20 max-h-[calc(100dvh-4rem)] overflow-y-auto overscroll-contain"
+            className="md:hidden border-t border-cyber-primary/15 max-h-[calc(100dvh-6rem)] overflow-y-auto overscroll-contain"
           >
             <ul className="px-4 py-4 space-y-1">
               {navItems.map((item) => {
@@ -271,6 +274,7 @@ export default function Navigation() {
           </motion.div>
         )}
       </AnimatePresence>
+      </div>
     </nav>
   );
 }

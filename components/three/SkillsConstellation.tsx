@@ -1666,7 +1666,22 @@ function Scene({
           return false;
         };
         const below = PROJ.y + BIG_R[0] * 1.5 + 8 + HUB_LABEL_H;
-        if (onPlanet(ay) && !onPlanet(below)) ay = below;
+        if (onPlanet(ay)) {
+          if (!onPlanet(below)) ay = below;
+          else {
+            // Planets on both sides: step above the highest one in the way (and
+            // the room its own name takes), or go unnamed if that is off stage.
+            let top = ay;
+            for (let b = 1; b <= CLUSTER_COUNT; b++) {
+              const r = BIG_R[b];
+              if (ax - half < BIG_X[b] + r && ax + half > BIG_X[b] - r && BIG_Y[b] < PROJ.y) {
+                top = Math.min(top, BIG_Y[b] - r * HUB_LABEL_CLEAR - HUB_LABEL_H - 14);
+              }
+            }
+            if (top - HUB_LABEL_H >= TOP_BAND - 12 && !onPlanet(top)) ay = top;
+            else opacity = 0;
+          }
+        }
       }
       const starShift = ay - usual;
       STAR_SHIFT.v = opacity > 0 ? STAR_SHIFT.v + (starShift - STAR_SHIFT.v) * (1 - Math.exp(-dt * 9)) : starShift;

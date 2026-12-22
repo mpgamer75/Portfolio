@@ -30,6 +30,8 @@ interface ProjectPreviewProps {
    * at 2-3×), so the fallback glyph + tags read at a sane size on screen.
    */
   dense?: boolean;
+  /** Half-page slot of the project stack: ask for a bigger file. */
+  large?: boolean;
 }
 
 /**
@@ -41,7 +43,7 @@ interface ProjectPreviewProps {
  * is filled edge to edge, then tucked into the palette with a static 1px inner
  * border and a bottom fade to the page colour. Both overlays are static.
  */
-export default function ProjectPreview({ project, isMobile, priority, dense }: ProjectPreviewProps) {
+export default function ProjectPreview({ project, isMobile, priority, dense, large }: ProjectPreviewProps) {
   const hasImage = !!project.imagePaths && project.imagePaths.length > 0;
 
   if (hasImage) {
@@ -51,16 +53,18 @@ export default function ProjectPreview({ project, isMobile, priority, dense }: P
           src={project.imagePaths![0]}
           alt=""
           fill
-          className="object-cover object-top"
+          className={`object-cover ${large ? 'object-left-top' : 'object-top'}`}
           // Grid: 1 column on phones, 2 from `sm`, 3 inside max-w-5xl from `lg`.
           // Folder papers are ~90 layout px scaled up to 3x.
           sizes={
             dense
               ? '280px'
+              : large
+              ? '(max-width: 767px) 100vw, 620px'
               : '(max-width: 639px) 100vw, (max-width: 1023px) 50vw, 340px'
           }
           priority={priority}
-          quality={isMobile ? 50 : 75}
+          quality={isMobile && !large ? 50 : 75}
           placeholder="blur"
           blurDataURL={BLUR_DATA_URL}
         />

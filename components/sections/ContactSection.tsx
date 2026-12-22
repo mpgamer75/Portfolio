@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Mail, Linkedin, Github, Phone, FileDown, ArrowUpRight, Copy, Check } from 'lucide-react';
 import { Reveal, RevealItem } from '@/components/ui/Reveal';
-import SectionHeading from '@/components/ui/SectionHeading';
+import MagneticButton from '@/components/ui/MagneticButton';
+import SplitHeading from '@/components/ui/SplitHeading';
 
 const EMAIL = 'charleslantiguajorge@gmail.com';
 
@@ -66,23 +67,55 @@ export default function ContactSection() {
   };
 
   return (
-    <section id="contact" className="relative py-12 sm:py-16 md:py-20">
+    <section id="contact" className="relative overflow-hidden pb-12 sm:pb-16 md:pb-20">
       {/* w-full: the section is a flex container, so without an explicit width this
           block would size to its content — and the no-wrap email row would push it
           wider than a phone screen instead of truncating. */}
-      <div className="w-full max-w-3xl mx-auto px-4 sm:px-6 lg:px-8">
-        <Reveal>
-          <SectionHeading text="Contact Me" speed={50} />
-          <p className="font-mono text-sm sm:text-base text-cyber-accent text-center max-w-2xl mx-auto mb-8 sm:mb-10 md:mb-12">
+      <div className="w-full max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
+        {/* The star gathers here again (see StarBackdrop); the title sits on its
+            lower corona. */}
+        <div
+          aria-hidden="true"
+          data-star-anchor="contact"
+          className="pointer-events-none mx-auto mt-28 h-52 w-52 sm:mt-40 sm:h-72 sm:w-72"
+        />
+        <Reveal className="relative mt-16 text-center sm:mt-20">
+          <h2 className="text-[2.1rem] min-[390px]:text-4xl font-bold text-cyber-primary sm:text-6xl md:text-7xl">
+            <SplitHeading text="Let’s work together" />
+          </h2>
+          <p className="mx-auto mb-8 mt-5 max-w-2xl font-mono text-sm text-cyber-accent sm:text-base">
             <span aria-hidden="true" className="text-cyber-brand">
               &gt;
             </span>{' '}
             Cybersecurity Consultant @ HeadMind Partners · Paris, France
           </p>
+          <div className="mb-12 flex flex-col items-center justify-center gap-3 sm:mb-16 sm:flex-row sm:gap-4">
+            <MagneticButton className="inline-flex" strength={10}>
+              <a
+                href={`mailto:${EMAIL}?subject=Let%27s%20work%20together`}
+                className="cyber-button cyber-button--primary inline-flex items-center justify-center gap-2 sm:px-9 sm:py-4 sm:text-lg"
+              >
+                <Mail size={18} aria-hidden="true" />
+                Email me
+              </a>
+            </MagneticButton>
+            <MagneticButton className="inline-flex" strength={10}>
+              <a
+                href="/cv.pdf"
+                download
+                data-fx="download"
+                className="cyber-button inline-flex items-center justify-center gap-2 sm:px-9 sm:py-4 sm:text-lg"
+                aria-label="Download my CV (PDF)"
+              >
+                <FileDown size={18} aria-hidden="true" />
+                Download CV
+              </a>
+            </MagneticButton>
+          </div>
         </Reveal>
 
         {/* Contact channels — one readout list, not four identical cards. */}
-        <Reveal stagger className="mb-8 sm:mb-10 md:mb-12">
+        <Reveal stagger className="mx-auto max-w-3xl">
           <ul className="divide-y divide-cyber-primary/10 border-y border-cyber-primary/10">
             {contactMethods.map((method) => {
               const Icon = method.icon;
@@ -95,7 +128,7 @@ export default function ContactSection() {
                       href={method.href}
                       target={external ? '_blank' : undefined}
                       rel={external ? 'noopener noreferrer' : undefined}
-                      className="group flex flex-1 min-w-0 min-h-[64px] items-center gap-4 sm:gap-6 px-2 py-3 -ml-2 rounded-md transition-colors hover:bg-cyber-brand/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyber-brand"
+                      className="group flex flex-1 min-w-0 min-h-[64px] items-center gap-3 sm:gap-6 px-2 py-3 -ml-2 rounded-md transition-colors hover:bg-cyber-brand/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyber-brand"
                     >
                       <Icon className="flex-shrink-0 text-cyber-brand" size={22} aria-hidden="true" />
                       {/* On phones the label column is dropped so the full email /
@@ -105,11 +138,11 @@ export default function ContactSection() {
                         {method.label}
                       </span>
                       <span className="sr-only sm:hidden">{method.label}: </span>
-                      <span className="flex-1 min-w-0 break-all sm:break-normal sm:truncate text-[15px] sm:text-lg text-white transition-colors group-hover:text-cyber-brand">
+                      <span className="flex-1 min-w-0 truncate text-[13px] min-[390px]:text-sm sm:text-lg text-white transition-colors group-hover:text-cyber-brand">
                         {method.value}
                       </span>
                       <ArrowUpRight
-                        className="flex-shrink-0 text-cyber-accent transition-all group-hover:text-cyber-brand group-hover:translate-x-0.5 group-hover:-translate-y-0.5"
+                        className={`${isEmail ? 'hidden sm:block ' : ''}flex-shrink-0 text-cyber-accent transition-all group-hover:text-cyber-brand group-hover:translate-x-0.5 group-hover:-translate-y-0.5`}
                         size={18}
                         aria-hidden="true"
                       />
@@ -140,29 +173,6 @@ export default function ContactSection() {
           >
             {copied ? 'Email copied' : copyFailed ? 'Copy failed — select the address instead' : ''}
           </span>
-        </Reveal>
-
-        {/* CTA — one button row; the list above already says how to reach me. */}
-        <Reveal delay={0.1}>
-          <div className="flex flex-col sm:flex-row gap-3 sm:gap-4 justify-center items-center">
-            <a
-              href={`mailto:${EMAIL}?subject=Let%27s%20work%20together`}
-              className="cyber-button cyber-button--primary inline-flex items-center justify-center gap-2"
-            >
-              <Mail size={18} aria-hidden="true" />
-              Email me
-            </a>
-            <a
-              href="/cv.pdf"
-              download
-              data-fx="download"
-              className="cyber-button inline-flex items-center justify-center gap-2"
-              aria-label="Download my CV (PDF)"
-            >
-              <FileDown size={18} aria-hidden="true" />
-              Download CV
-            </a>
-          </div>
         </Reveal>
       </div>
     </section>
