@@ -26,13 +26,20 @@ export default function HeroSection() {
   return (
     <section
       id="home"
-      className="relative min-h-screen min-h-[100svh] flex items-center overflow-hidden px-4 sm:px-6 lg:px-8 pt-24 pb-16"
+      className="relative min-h-screen min-h-[100svh] flex items-center overflow-hidden px-4 sm:px-6 lg:px-8 pt-24 pb-40 lg:pb-16"
     >
       <div aria-hidden="true" className="absolute inset-0 hero-grid" />
+      {/* Where the backdrop forms the star: beside the text on desktop, rising
+          from the bottom edge on narrower screens (see StarBackdrop). */}
+      <div
+        aria-hidden="true"
+        data-star-anchor="home"
+        className="pointer-events-none absolute left-1/2 top-[calc(100%-7.5rem)] h-[115vw] w-[115vw] -translate-x-1/2 sm:h-[90vw] sm:w-[90vw] lg:left-auto lg:right-[7vw] lg:top-1/2 lg:h-[min(56vh,31vw)] lg:w-[min(56vh,31vw)] lg:-translate-y-1/2 lg:translate-x-0"
+      />
 
-      <div className="relative z-10 max-w-6xl mx-auto w-full">
-        <div className="max-w-3xl text-center md:text-left">
-          <p className="font-mono text-xs sm:text-sm text-cyber-accent mb-3 sm:mb-4">
+      <div className="relative z-10 max-w-7xl mx-auto w-full xl:px-8">
+        <div className="max-w-3xl text-center lg:max-w-[54%] lg:text-left max-lg:mx-auto">
+          <p className="font-mono text-[11px] min-[430px]:text-xs sm:text-sm text-cyber-accent mb-3 sm:mb-4">
             <span
               aria-hidden="true"
               className="inline-block h-2 w-2 rounded-full bg-cyber-brand mr-2.5 align-middle"
@@ -44,7 +51,7 @@ export default function HeroSection() {
 
           {/* 2rem below 360px: "Lantigua Jorge" in mono at text-4xl is ~302px,
               wider than a 320px viewport's 288px content box. */}
-          <h1 className="text-[2rem] min-[360px]:text-4xl sm:text-6xl md:text-7xl lg:text-8xl font-bold leading-[0.98] mb-4 sm:mb-6">
+          <h1 className="text-[2rem] min-[360px]:text-4xl sm:text-6xl md:text-7xl lg:text-6xl xl:text-7xl font-bold leading-[0.98] mb-4 sm:mb-6">
             <DecryptedText
               text={'Charles\nLantigua Jorge'}
               animateOn="mount"
@@ -57,7 +64,7 @@ export default function HeroSection() {
 
           <motion.div
             {...rise(0)}
-            className="text-sm min-[360px]:text-base sm:text-2xl md:text-3xl font-semibold text-cyber-secondary mb-5 sm:mb-7 min-h-[1.5em] whitespace-nowrap flex items-center justify-center md:justify-start"
+            className="text-sm min-[360px]:text-base sm:text-2xl md:text-3xl font-semibold text-cyber-secondary mb-5 sm:mb-7 min-h-[1.5em] whitespace-nowrap flex items-center justify-center lg:justify-start"
           >
             <span aria-hidden="true" className="text-cyber-brand2 font-mono mr-2">
               &gt;
@@ -72,14 +79,14 @@ export default function HeroSection() {
 
           <motion.p
             {...rise(1)}
-            className="text-base sm:text-lg text-cyber-accent max-w-2xl mx-auto md:mx-0 mb-8 sm:mb-10 leading-relaxed"
+            className="text-base sm:text-lg text-cyber-accent max-w-2xl mx-auto lg:mx-0 mb-8 sm:mb-10 leading-relaxed"
           >
             I build offensive-security tooling and SOC automation — from Red Team
             scanners and crypto utilities to enterprise vulnerability management
             and threat detection.
           </motion.p>
 
-          <div className="flex flex-col sm:flex-row gap-2.5 sm:gap-4 justify-center md:justify-start items-center mb-6 sm:mb-8">
+          <div className="flex flex-col sm:flex-row gap-2.5 sm:gap-4 justify-center lg:justify-start items-center mb-6 sm:mb-8">
             <MagneticButton className="inline-flex w-full sm:w-auto">
               <a
                 href="/cv.pdf"
@@ -114,7 +121,7 @@ export default function HeroSection() {
 
           <motion.div
             {...rise(2)}
-            className="flex gap-1 justify-center md:justify-start items-center md:-ml-2.5"
+            className="flex gap-1 justify-center lg:justify-start items-center lg:-ml-2.5"
           >
             {socialLinks.map(({ href, label, Icon }) => (
               <a

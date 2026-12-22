@@ -3,6 +3,8 @@
 import { MapPin, Calendar } from 'lucide-react';
 import { Reveal } from '@/components/ui/Reveal';
 import SectionHeading from '@/components/ui/SectionHeading';
+import ExpandableList from '@/components/ui/ExpandableList';
+import { TimelineNode, TimelineRail } from '@/components/ui/TimelineRail';
 import SpotlightCard from '@/components/ui/SpotlightCard';
 import { jobs, type Job } from './experienceData';
 
@@ -16,25 +18,6 @@ function TypeChip({ type }: { type: Job['type'] }) {
     <span className="flex-shrink-0 rounded-md border border-cyber-primary/20 px-2 py-0.5 font-mono text-[11px] leading-5 text-cyber-accent">
       {type}
     </span>
-  );
-}
-
-function Highlights({ items }: { items: string[] }) {
-  if (items.length === 0) return null;
-  return (
-    <ul className="space-y-2">
-      {items.map((item) => (
-        <li
-          key={item}
-          className="flex items-start text-sm sm:text-[15px] leading-relaxed text-cyber-secondary"
-        >
-          <span aria-hidden="true" className="mr-2 flex-shrink-0 text-cyber-brand2">
-            ▹
-          </span>
-          <span>{item}</span>
-        </li>
-      ))}
-    </ul>
   );
 }
 
@@ -94,7 +77,7 @@ function CurrentRoleCard({ job }: { job: Job }) {
 
         {job.highlights.length > 0 && (
           <div className="mt-4">
-            <Highlights items={job.highlights} />
+            <ExpandableList items={job.highlights} label={`${job.title} at ${job.company}`} />
           </div>
         )}
       </div>
@@ -104,15 +87,14 @@ function CurrentRoleCard({ job }: { job: Job }) {
 
 export default function ExperienceSection() {
   return (
-    <section id="experience" className="relative py-12 sm:py-16 md:py-20 bg-cyber-dark/20">
+    <section id="experience" className="relative py-16 sm:py-24 md:py-28">
       <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
-        <Reveal>
-          <SectionHeading
-            text="Professional Experience"
-            speed={35}
-            className="mb-8 sm:mb-12 md:mb-16"
-          />
-        </Reveal>
+        <SectionHeading
+          text="Professional Experience"
+          effect="flip"
+          align="left"
+          className="mb-8 sm:mb-12 md:mb-16"
+        />
 
         {currentJob && (
           <Reveal>
@@ -131,25 +113,11 @@ export default function ExperienceSection() {
               </div>
             )}
 
-            {/* Single left rail. The rail (1px at x 7-8) and the 15px nodes
-                (x 0-15) share the wrapper's left edge, so both centre on 7.5px. */}
-            <div className="relative">
-              <span
-                aria-hidden="true"
-                className="absolute bottom-0 left-[7px] top-2 w-px bg-cyber-primary/10"
-              />
-              <span
-                aria-hidden="true"
-                className="rail-draw absolute bottom-0 left-[7px] top-2 w-px bg-cyber-brand/60"
-              />
-
+            <TimelineRail>
               <ol className="relative">
               {pastJobs.map((job) => (
                 <li key={jobKey(job)} className="relative pb-8 pl-8 last:pb-0 sm:pb-10 sm:pl-10">
-                  <span
-                    aria-hidden="true"
-                    className="absolute left-0 top-[3px] h-[15px] w-[15px] rounded-full border-2 border-cyber-brand/70 bg-cyber-darker"
-                  />
+                  <TimelineNode />
 
                   <Reveal className="md:grid md:grid-cols-[9.5rem_minmax(0,1fr)] md:gap-6">
                     <p className="mb-2 font-mono text-xs leading-5 text-cyber-accent md:mb-0">
@@ -182,13 +150,13 @@ export default function ExperienceSection() {
                         </p>
                       )}
 
-                      <Highlights items={job.highlights} />
+                      <ExpandableList items={job.highlights} label={`${job.title} at ${job.company}`} />
                     </SpotlightCard>
                   </Reveal>
                 </li>
               ))}
               </ol>
-            </div>
+            </TimelineRail>
           </>
         )}
       </div>

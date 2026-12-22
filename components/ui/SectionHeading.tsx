@@ -1,47 +1,45 @@
 import DecryptedText from '@/components/ui/DecryptedText';
+import SplitHeading from '@/components/ui/SplitHeading';
 
 interface SectionHeadingProps {
   /** Heading text, rendered in the section's <h2>. */
   text: string;
+  /** How the title arrives. Each section uses a different one. */
+  effect?: 'decrypt' | 'rise' | 'flip';
+  align?: 'left' | 'center';
+  /** `xl` is for the two sections that are a show of their own (Skills, Projects). */
+  size?: 'lg' | 'xl';
   /** DecryptedText tick in ms (default 50). Use ~35 for long titles. */
   speed?: number;
-  /** Optional mono line above the heading, e.g. "// 02 experience". */
-  eyebrow?: string;
-  /**
-   * Classes for the wrapper. It carries the space below the underline, so
-   * passing this REPLACES the default `mb-6 sm:mb-8`
-   * (About/Experience used `mb-8 sm:mb-12 md:mb-16`).
-   */
+  /** Wrapper classes; carries the space below, so passing this replaces the default. */
   className?: string;
 }
 
-/**
- * The shared section title: optional mono eyebrow, the decrypting <h2> and the
- * emerald `.cyber-neon` underline. Centred. Replaces the five hand-rolled
- * copies in components/sections/*.
- */
+/** The shared section title: one <h2>, three entrances, two alignments, two sizes. */
 export default function SectionHeading({
   text,
+  effect = 'decrypt',
+  align = 'center',
+  size = 'lg',
   speed = 50,
-  eyebrow,
   className = 'mb-6 sm:mb-8',
 }: SectionHeadingProps) {
+  const scale =
+    size === 'xl' ? 'text-5xl sm:text-7xl lg:text-8xl' : 'text-3xl sm:text-5xl md:text-6xl';
   return (
-    <div className={className}>
-      {eyebrow ? (
-        <p className="font-mono text-xs text-cyber-brand/80 tracking-widest text-center mb-2 sm:mb-3">
-          {eyebrow}
-        </p>
-      ) : null}
-      <h2 className="text-3xl sm:text-4xl md:text-5xl font-bold text-center mb-3 sm:mb-4 cyber-scan text-cyber-primary">
-        <DecryptedText
-          text={text}
-          animateOn="view"
-          speed={speed}
-          encryptedClassName="text-cyber-brand/70"
-        />
+    <div className={`${align === 'center' ? 'text-center' : 'text-left'} ${className}`}>
+      <h2 className={`${scale} font-bold text-cyber-primary`}>
+        {effect === 'decrypt' ? (
+          <DecryptedText
+            text={text}
+            animateOn="view"
+            speed={speed}
+            encryptedClassName="text-cyber-brand/70"
+          />
+        ) : (
+          <SplitHeading text={text} effect={effect} />
+        )}
       </h2>
-      <div aria-hidden="true" className="w-20 sm:w-24 h-1 bg-cyber-primary mx-auto cyber-neon" />
     </div>
   );
 }

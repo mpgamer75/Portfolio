@@ -22,7 +22,7 @@ Ce portfolio est :
 
 - Design cybersécurité (non, il n'y a pas de Matrix scrolling text).
 - Animations fluides (60 FPS constant, je promets que j'ai `killall -9 chrome`).
-- Background animé "Prism" (GPU goes brrr).
+- Une étoile en WebGL (la même que dans la carte des compétences) qui se disperse en champ d'étoiles au scroll et se reforme au contact (GPU goes brrr, mais dort quand rien ne bouge).
 - Carte 3D des compétences : un système stellaire en WebGL (shaders maison) — l'étoile est mon profil, chaque domaine une planète, chaque compétence une lune, chaque projet un vaisseau. Le tout obéit à de la vraie mécanique : les planètes tournent autour de l'étoile sur des ellipses de Kepler (avec l'avance du périhélie de la relativité générale), les lunes sont en rotation synchrone et s'éclipsent, les vaisseaux volent à poussée constante en visant la position future de leur planète, se retournent à mi-parcours puis se mettent en orbite d'attente, et les chiffres affichés (vitesse orbitale, temps-lumière, retard d'horloge relativiste…) sortent des mêmes équations. Glisser pour tourner, cliquer l'étoile, une planète, une lune ou un vaisseau, double-cliquer pour plonger en gros plan, mettre le temps en pause ou l'accélérer (`components/three/`).
 - Navigation responsive (fonctionne même sur ton Nokia 3310).
 - Sections : Hero, About, Experience, Projects, Skills, Contact.
@@ -117,7 +117,7 @@ portfolio/
 │   │   └── ContactSection.tsx     # Slide into my DMs (professionnellement)
 │   └── ui/
 │       ├── Navigation.tsx         # Menu (hamburger > hotdog)
-│       ├── Prism.tsx              # Background animé (WebGL enjoyer)
+│       ├── HoloCard.tsx           # Photo holographique (tilt 3D)
 │       ├── Folder.tsx             # Animation dossier (files go brr)
 │       ├── ClickSpark.tsx         # Sparks au clic (un peu de flair)
 │       ├── DecryptedText.tsx      # Decrypt animation sur le hero
@@ -177,7 +177,7 @@ CSP, HSTS, X-Frame-Options DENY, Permissions-Policy et X-Content-Type-Options so
 - **Tailwind CSS v3** : `className="mx-auto"` > `margin: 0 auto`.
 - **Framer Motion 11** : animations sans jQuery (RIP).
 - **Lucide Icons** : plus de 1000 icônes (et on en utilise 10).
-- **OGL** : WebGL minimaliste pour le Prism background.
+- **OGL** : WebGL minimaliste pour l'étoile de fond (`components/three/StarBackdrop.tsx`).
 - **three.js + React Three Fiber** : la carte 3D des compétences (chargée à la demande, desktop uniquement ; les cartes prennent le relais sur mobile, sans WebGL ou en `prefers-reduced-motion`).
 
 ## To-Do (aka Technical Debt)

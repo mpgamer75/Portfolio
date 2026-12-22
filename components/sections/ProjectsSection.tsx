@@ -2,9 +2,10 @@
 
 import { useMemo, useState } from 'react';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
-import { LayoutGrid, FolderOpen, Star } from 'lucide-react';
+import { Layers, LayoutGrid, FolderOpen, Star } from 'lucide-react';
 import Folder from '@/components/ui/Folder';
 import ProjectsGrid from '@/components/ui/ProjectsGrid';
+import ProjectStack from '@/components/ui/ProjectStack';
 import ProjectPreview from '@/components/ui/ProjectPreview';
 import SectionHeading from '@/components/ui/SectionHeading';
 import { Reveal } from '@/components/ui/Reveal';
@@ -12,11 +13,11 @@ import { useProjectModal } from '@/components/ui/ProjectModalProvider';
 import { projects } from '@/components/sections/projectsData';
 import { useIsMobile } from '@/hooks/useIsMobile';
 
-type ProjectView = 'folder' | 'grid';
+type ProjectView = 'stack' | 'grid' | 'folder';
 
 export default function ProjectsSection() {
-  // Grid is the default so every project is visible on arrival; the folder is the toy.
-  const [view, setView] = useState<ProjectView>('grid');
+  // The stack is the show, the grid is the overview, the folder is the toy.
+  const [view, setView] = useState<ProjectView>('stack');
   const isMobile = useIsMobile();
   const reduced = useReducedMotion();
   // The project modal is hoisted to page scope (ProjectModalProvider) so the
@@ -85,13 +86,13 @@ export default function ProjectsSection() {
   return (
     <section
       id="projects"
-      className="relative py-12 sm:py-16 md:py-20 flex flex-col items-center justify-center px-4"
+      className="relative py-16 sm:py-24 md:py-28 flex flex-col items-center justify-center px-4"
     >
       <div className="w-full">
         {/* Heading + toggle reveal as one small block. The grid cards reveal
             themselves, so nothing tall ever waits on a single viewport threshold. */}
         <Reveal>
-          <SectionHeading text="Projects" speed={55} />
+          <SectionHeading text="Projects" effect="rise" size="xl" />
 
           {/* View toggle */}
           <div className="flex justify-center mb-8 sm:mb-10">
@@ -101,6 +102,7 @@ export default function ProjectsSection() {
               aria-label="Projects view"
             >
               {([
+                { id: 'stack' as const, label: 'Stack', Icon: Layers },
                 { id: 'grid' as const, label: 'Grid', Icon: LayoutGrid },
                 { id: 'folder' as const, label: 'Folder', Icon: FolderOpen },
               ]).map(({ id, label, Icon }) => {
@@ -153,13 +155,17 @@ export default function ProjectsSection() {
             </motion.div>
           ) : (
             <motion.div
-              key="grid"
+              key={view}
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               transition={{ duration: 0.25 }}
             >
-              <ProjectsGrid projects={projects} isMobile={isMobile} onOpen={openProject} />
+              {view === 'grid' ? (
+                <ProjectsGrid projects={projects} isMobile={isMobile} onOpen={openProject} />
+              ) : (
+                <ProjectStack projects={projects} isMobile={isMobile} onOpen={openProject} />
+              )}
             </motion.div>
           )}
         </AnimatePresence>

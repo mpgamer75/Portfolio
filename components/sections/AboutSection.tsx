@@ -4,87 +4,48 @@ import { MapPin, Briefcase, GraduationCap } from 'lucide-react';
 import Image from 'next/image';
 import CountUp from '@/components/ui/CountUp';
 import { Reveal } from '@/components/ui/Reveal';
+import HoloCard from '@/components/ui/HoloCard';
+import ScrollLitText from '@/components/ui/ScrollLitText';
 import SectionHeading from '@/components/ui/SectionHeading';
 import { BLUR_DATA_URL } from '@/lib/images';
 
 export default function AboutSection() {
   return (
-    <section id="about" className="relative py-12 sm:py-16 md:py-20">
+    <section id="about" className="relative py-16 sm:py-24 md:py-32">
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
         <div>
-          <Reveal>
-            <SectionHeading text="About Me" speed={45} className="mb-8 sm:mb-12 md:mb-16" />
-          </Reveal>
-
-          <div className="grid md:grid-cols-2 gap-8 sm:gap-10 md:gap-12 items-center">
-            {/* Image container */}
-            <Reveal className="relative order-2 md:order-1">
-              <div className="relative w-full aspect-square max-w-sm sm:max-w-md mx-auto group">
-                {/* Decorative border with hover effect - Optimized */}
-                <div
-                  className="decorative-border absolute inset-0 border-2 border-cyber-brand/60 rounded-lg smooth-transition group-hover:border-cyber-brand"
-                  style={{ transform: 'translate(12px, 12px)' }}
+          <div className="grid md:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] gap-10 md:gap-14 lg:gap-20 items-center">
+            <Reveal className="order-2 md:order-1">
+              <HoloCard className="mx-auto aspect-[4/5] w-full max-w-sm sm:max-w-md">
+                <Image
+                  src="/images/hero/photo_hero.jpg"
+                  alt="Charles Lantigua Jorge"
+                  fill
+                  className="object-cover"
+                  // Below the fold on every viewport: let it lazy-load.
+                  loading="lazy"
+                  quality={75}
+                  placeholder="blur"
+                  blurDataURL={BLUR_DATA_URL}
+                  sizes="(max-width: 768px) 90vw, 45vw"
                 />
-
-                {/* Image container with hover effects - Performance optimized */}
-                <div
-                  className="relative rounded-lg h-full w-full overflow-hidden border-2 border-cyber-primary/40 group-hover:border-cyber-brand smooth-transition group-hover:shadow-[0_0_20px_rgba(52,211,153,0.35)] sm:group-hover:shadow-[0_0_30px_rgba(52,211,153,0.35)]"
-                  style={{
-                    transform: 'translateZ(0)',
-                    backfaceVisibility: 'hidden',
-                  }}
-                >
-                  {/* Overlay gradient on hover */}
-                  <div className="absolute inset-0 bg-gradient-to-br from-cyber-brand/0 to-cyber-brand/10 opacity-0 group-hover:opacity-100 smooth-transition z-10" />
-
-                  {/* Image with optimized zoom effect */}
-                  <div
-                    className="relative w-full h-full overflow-hidden"
-                    style={{ transform: 'translateZ(0)' }}
-                  >
-                    <Image
-                      src="/images/hero/photo_hero.jpg"
-                      alt="Charles Lantigua Jorge"
-                      fill
-                      className="object-cover smooth-transition-slow group-hover:scale-105 sm:group-hover:scale-110"
-                      // Below the fold on every viewport: let it lazy-load instead of
-                      // competing with the hero for bandwidth at `priority`.
-                      loading="lazy"
-                      quality={75}
-                      placeholder="blur"
-                      blurDataURL={BLUR_DATA_URL}
-                      sizes="(max-width: 768px) 90vw, 45vw"
-                      style={{
-                        transform: 'translateZ(0)',
-                        backfaceVisibility: 'hidden',
-                      }}
-                    />
-                  </div>
-
-                  {/* Shine effect on hover - GPU accelerated */}
-                  <div className="absolute inset-0 opacity-0 group-hover:opacity-100 smooth-transition-slow pointer-events-none">
-                    <div
-                      className="shine-effect absolute inset-0 bg-gradient-to-r from-transparent via-white/20 to-transparent"
-                      style={{
-                        transform: 'translateX(-100%)',
-                        transition: 'transform 1s ease-in-out',
-                        willChange: 'transform',
-                      }}
-                    />
-                  </div>
-                </div>
-              </div>
+              </HoloCard>
             </Reveal>
 
             {/* Content */}
-            <Reveal className="space-y-4 sm:space-y-6 order-1 md:order-2">
-              <p className="text-base sm:text-lg text-white leading-relaxed font-medium">
-                Cybersecurity consultant at HeadMind Partners in Paris and Computer
-                Science &amp; Cybersecurity Engineering graduate of ECE Paris — I specialize in{' '}
-                <span className="text-cyber-brand font-semibold">offensive security</span>,{' '}
-                <span className="text-cyber-brand font-semibold">tool development</span> and{' '}
-                <span className="text-cyber-brand font-semibold">threat analysis</span>.
-              </p>
+            <div className="space-y-4 sm:space-y-6 order-1 md:order-2">
+              <SectionHeading text="About Me" align="left" speed={45} className="mb-6 sm:mb-8" />
+              <ScrollLitText
+                className="text-xl sm:text-2xl lg:text-[1.75rem] text-white leading-snug font-medium"
+                parts={[
+                  { text: 'Cybersecurity consultant at HeadMind Partners in Paris and Computer Science & Cybersecurity Engineering graduate of ECE Paris — I specialize in' },
+                  { text: 'offensive security,', accent: true },
+                  { text: 'tool development', accent: true },
+                  { text: 'and' },
+                  { text: 'threat analysis.', accent: true },
+                ]}
+              />
+              <Reveal>
               <p className="text-sm sm:text-base text-cyber-accent leading-relaxed">
                 Hands-on across SOC, pentesting and secure application development, I
                 constantly push to deepen my technical skills.
@@ -113,7 +74,7 @@ export default function AboutSection() {
 
               {/* Facts — a terminal-style readout instead of the stat-card trio.
                   The two numeric lines link to their sections. */}
-              <ul className="pt-6 sm:pt-8 space-y-2.5 font-mono text-sm sm:text-base">
+              <ul className="pt-6 sm:pt-8 grid gap-x-8 gap-y-1 xl:grid-cols-2 font-mono text-sm sm:text-base">
                 <li>
                   <a
                     href="#projects"
@@ -169,7 +130,8 @@ export default function AboutSection() {
                   </span>
                 </li>
               </ul>
-            </Reveal>
+              </Reveal>
+            </div>
           </div>
         </div>
       </div>

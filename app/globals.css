@@ -50,6 +50,8 @@
 }
 
 html {
+  /* Scroll-linked effects measure offsets against the scroller. */
+  position: relative;
   scroll-behavior: smooth;
   overflow-x: hidden;
   /* The page colour lives here so dimming the fixed background layer in
@@ -68,7 +70,9 @@ body {
     'Helvetica Neue', sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  overflow-x: hidden;
+  /* clip, not hidden: `hidden` would make <body> a scroll container and break
+     every position: sticky inside it (the project stack). */
+  overflow-x: clip;
   max-width: 100vw;
 }
 
@@ -198,7 +202,7 @@ h2 {
 .cyber-card {
   /* Opaque-ish, never backdrop-blurred: backdrop-filter stacked over the
      animated background was a major scroll-jank source on both desktop
-     (Prism) and phones (MobileBackground canvas). */
+     and phones. */
   @apply border border-cyber-primary/20 bg-cyber-dark/70;
   transition:
     border-color var(--transition-normal) ease,
@@ -522,22 +526,6 @@ button:focus-visible,
   transform: scale(0.95);
 }
 
-/* Image shine on hover (used by AboutSection) */
-.group:hover .shine-effect {
-  transform: translateX(100%) !important;
-}
-
-/* Decorative border (used by AboutSection) */
-.group:hover .decorative-border {
-  transform: translate(16px, 16px) !important;
-}
-
-@media (min-width: 640px) {
-  .group:hover .decorative-border {
-    transform: translate(24px, 24px) !important;
-  }
-}
-
 /* One-shot diagonal sheen for media slots (project previews, certification
    media). Add `.glare` to the clipping box; it fires when that box, or any
    ancestor carrying Tailwind's `group`, is hovered. Transform-only, no
@@ -574,68 +562,6 @@ button:focus-visible,
   .group:hover .glare::after {
     transform: translateX(110%);
     transition: transform 700ms var(--ease-out);
-  }
-}
-
-/* ===== Cyber accent effects (static — no per-frame paint) ===== */
-
-/* Section heading wrapper. The animated "laser-scan" line was a continuous
-   paint source on every <h2>; removed in favour of the static accent bar. */
-.cyber-scan {
-  position: relative;
-}
-
-/* Heading underline bar — static accent gradient with a soft static glow.
-   Replaces the infinite drop-shadow `neon-glow` animation (5 always-on
-   repaint loops). The underline <div> keeps its size; we recolour it here. */
-.cyber-neon {
-  background: var(--accent);
-  box-shadow: 0 0 12px rgba(52, 211, 153, 0.40);
-}
-
-/* Heading underline "draws" itself as it scrolls into view. Scroll-driven CSS
-   only — no JS, no per-frame paint. Gated behind @supports + reduced-motion, so
-   unsupported browsers / reduced-motion users simply see the full bar. */
-@supports (animation-timeline: view()) {
-  @media (prefers-reduced-motion: no-preference) {
-    .cyber-neon {
-      transform-origin: center;
-      animation: cyber-underline-draw linear both;
-      animation-timeline: view();
-      animation-range: entry 15% cover 12%;
-    }
-
-    @keyframes cyber-underline-draw {
-      from {
-        transform: scaleX(0);
-      }
-      to {
-        transform: scaleX(1);
-      }
-    }
-
-    /* Vertical rail that draws downward as its own box scrolls through the
-       viewport (Experience timeline). Put it on the coloured rail element;
-       it only adds the scaleY animation, so without support or under reduced
-       motion the rail is simply shown in full. The second range keeps the
-       drawn tip ~70% down the viewport whatever the rail's height; browsers
-       that reject it keep the percentage range above it. */
-    .rail-draw {
-      transform-origin: top;
-      animation: rail-draw linear both;
-      animation-timeline: view();
-      animation-range: cover 10% cover 70%;
-      animation-range: cover 30vh cover calc(100% - 70vh);
-    }
-
-    @keyframes rail-draw {
-      from {
-        transform: scaleY(0);
-      }
-      to {
-        transform: scaleY(1);
-      }
-    }
   }
 }
 
@@ -765,4 +691,243 @@ button:focus-visible,
     opacity: 1 !important;
     transform: none !important;
   }
+}
+
+/* ===== Split headings (components/ui/SplitHeading.tsx) ===== */
+.split-heading {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: inherit;
+  column-gap: 0.32em;
+  perspective: 700px;
+}
+
+h2:has(.split-heading) {
+  font-variant-ligatures: none;
+}
+
+.text-center .split-heading {
+  justify-content: center;
+}
+
+.split-word {
+  display: inline-block;
+  white-space: nowrap;
+  transform-style: preserve-3d;
+}
+
+/* The mask leaves room for descenders. */
+.split-word--mask {
+  overflow: hidden;
+  padding-bottom: 0.14em;
+  margin-bottom: -0.14em;
+}
+
+.split-char {
+  display: inline-block;
+  transform-origin: 50% 100%;
+}
+
+/* ===== Holographic card (components/ui/HoloCard.tsx) ===== */
+.holo {
+  --hx: 0.5;
+  --hy: 0.5;
+  perspective: 900px;
+}
+
+.holo-card {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: var(--radius-lg);
+  transform-style: preserve-3d;
+  transform: rotateX(calc((0.5 - var(--hy)) * 18deg)) rotateY(calc((var(--hx) - 0.5) * 22deg));
+  /* Slow back to rest, quick to follow. */
+  transition: transform 700ms var(--ease-out);
+  box-shadow: 0 30px 80px -30px rgba(16, 185, 129, 0.45);
+}
+
+.holo[data-active] .holo-card {
+  transition-duration: 140ms;
+}
+
+.holo-media,
+.holo-foil,
+.holo-glare {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  overflow: hidden;
+}
+
+.holo-foil,
+.holo-glare {
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 400ms ease;
+}
+
+.holo[data-active] .holo-foil {
+  opacity: 0.38;
+}
+
+.holo[data-active] .holo-glare {
+  opacity: 1;
+}
+
+.holo-foil {
+  mix-blend-mode: color-dodge;
+  background-image:
+    repeating-linear-gradient(
+      115deg,
+      rgba(16, 185, 129, 0.5) 0%,
+      rgba(45, 212, 191, 0.45) 9%,
+      rgba(167, 243, 208, 0.5) 16%,
+      rgba(56, 130, 246, 0.35) 24%,
+      rgba(16, 185, 129, 0.5) 32%
+    ),
+    repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.35) 0 1px, transparent 1px 3px);
+  background-size: 260% 260%, 100% 100%;
+  background-position: calc(var(--hx) * 100%) calc(var(--hy) * 100%), 0 0;
+}
+
+.holo-glare {
+  background: radial-gradient(
+    420px circle at calc(var(--hx) * 100%) calc(var(--hy) * 100%),
+    rgba(255, 255, 255, 0.26),
+    transparent 60%
+  );
+}
+
+/* The frame floats in front of the photo, so the tilt shows real depth. */
+.holo-frame {
+  position: absolute;
+  inset: 14px;
+  border: 1px solid rgba(167, 243, 208, 0.55);
+  border-radius: calc(var(--radius-lg) - 4px);
+  transform: translateZ(46px);
+  pointer-events: none;
+}
+
+/* ===== Experience rail (components/ui/TimelineRail.tsx) ===== */
+.rail-head {
+  position: absolute;
+  left: 50%;
+  width: 7px;
+  height: 7px;
+  margin: -3px 0 0 -3.5px;
+  border-radius: 999px;
+  background: #ecfdf5;
+  box-shadow:
+    0 0 10px 3px var(--accent),
+    0 -22px 26px 1px rgba(52, 211, 153, 0.35);
+}
+
+.rail-node {
+  --lit: 0;
+  position: absolute;
+  left: 0;
+  top: 3px;
+  width: 15px;
+  height: 15px;
+  border-radius: 999px;
+  border: 2px solid var(--accent);
+  background: color-mix(in srgb, var(--accent) calc(var(--lit) * 100%), var(--cyber-darker));
+  box-shadow: 0 0 calc(var(--lit) * 18px) calc(var(--lit) * 3px) rgba(52, 211, 153, 0.6);
+}
+
+/* Folding block: grid rows animate from 0fr to the content's own height. */
+.fold {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows 420ms var(--ease-out),
+    opacity 300ms ease;
+}
+
+.fold[data-open] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+/* ===== Project stack (components/ui/ProjectStack.tsx) ===== */
+.stack {
+  display: grid;
+  row-gap: 1.5rem;
+  max-width: 72rem;
+  margin-inline: auto;
+}
+
+.stack-item {
+  perspective: 1400px;
+}
+
+.stack-card {
+  position: relative;
+  display: grid;
+  overflow: hidden;
+  min-height: 27rem;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: var(--radius-lg);
+  background: #080c20;
+  box-shadow: 0 -18px 50px -20px rgba(0, 0, 0, 0.9);
+  transform-origin: 50% 0;
+  transition: border-color var(--transition-normal) ease;
+}
+
+@media (min-width: 768px) {
+  .stack-card {
+    grid-template-columns: 1.15fr 1fr;
+    min-height: min(30rem, 66vh);
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .stack-card:hover {
+    border-color: var(--accent);
+  }
+}
+
+@media (min-width: 768px) and (min-height: 640px) {
+  .stack {
+    row-gap: 10vh;
+  }
+}
+
+/* Pin only where a whole card fits under the nav. */
+@media (min-height: 640px) {
+  .stack-item {
+    position: sticky;
+    top: calc(5.5rem + var(--i) * 0.7rem);
+  }
+}
+
+/* ===== Phone skills system (components/three/SkillsOrbit.tsx) ===== */
+.orbit-planet {
+  --spin: 0px;
+  --lx: 50%;
+  --ly: 50%;
+  position: absolute;
+  left: 0;
+  top: 0;
+  overflow: hidden;
+  border-radius: 999px;
+  background-color: #0b3b2c;
+  background-size: auto 100%;
+  background-position: var(--spin) 0;
+  background-repeat: repeat-x;
+}
+
+/* Day side towards the star, night side away from it. */
+.orbit-planet::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: radial-gradient(circle at var(--lx) var(--ly), rgba(209, 250, 229, 0.3), transparent 35%, rgba(3, 5, 14, 0.88) 88%);
+}
+
+.orbit-planet[aria-pressed='true'] {
+  box-shadow: 0 0 0 2px var(--accent), 0 0 22px rgba(52, 211, 153, 0.6);
 }

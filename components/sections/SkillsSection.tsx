@@ -11,6 +11,8 @@ import SkillsConstellationGate, {
   type SkillsDisplayMode,
 } from '@/components/three/SkillsConstellationGate';
 import ClusterGlyph from '@/components/three/ClusterGlyph';
+import SkillsOrbit from '@/components/three/SkillsOrbit';
+import { useIsMobile } from '@/hooks/useIsMobile';
 import { getSkillMeta } from '@/components/three/skillsMeta';
 import { EASE_OUT } from '@/lib/motion';
 import { certifications } from './certificationsData';
@@ -24,6 +26,8 @@ interface SkillCategory {
   /** Domain emblem + tint. Mirrors the constellation's clusters (skillsGraph.ts). */
   glyph: GlyphShape;
   color: string;
+  /** The domain's planet, as in the 3D scene (constellationData.ts). */
+  texture: string;
   items: string[];
 }
 
@@ -35,6 +39,7 @@ const skillCategories: SkillCategory[] = [
     context: 'Applied across SOC and vulnerability-management work',
     glyph: 'circle',
     color: '#34D399',
+    texture: '/images/space/terran.webp',
     items: [
       'Vulnerability Management',
       'Qualys',
@@ -53,6 +58,7 @@ const skillCategories: SkillCategory[] = [
     context: 'Languages behind my tooling & automation work',
     glyph: 'diamond',
     color: '#A7F3D0',
+    texture: '/images/space/ice.webp',
     items: ['C', 'C#', 'Java', 'JavaScript', 'TypeScript', 'PowerShell', 'Python', 'SQL', 'Bash'],
   },
   {
@@ -60,6 +66,7 @@ const skillCategories: SkillCategory[] = [
     context: 'Shipped Mi SaludRD, lisatejada.com and SABER',
     glyph: 'hexagon',
     color: '#2DD4BF',
+    texture: '/images/space/gas.webp',
     items: ['Next.js', 'React', 'Node.js', 'Supabase', 'Stripe', 'Vercel', 'REST API'],
   },
   {
@@ -67,9 +74,17 @@ const skillCategories: SkillCategory[] = [
     context: 'Daily drivers for builds, labs and AD',
     glyph: 'triangle',
     color: '#059669',
+    texture: '/images/space/forge.webp',
     items: ['Git', 'GitHub', 'Docker', 'Flutter', 'Tauri', 'TryHackMe', 'Hack The Box', 'Active Directory'],
   },
 ];
+
+const orbitDomains = skillCategories.map(({ title, color, texture, items }) => ({
+  title,
+  color,
+  texture,
+  moons: items.length,
+}));
 
 /**
  * One domain card for the cards display (phones, reduced motion, no WebGL).
@@ -177,6 +192,10 @@ export default function SkillsSection() {
   // get a visible skills list instead of an empty section.
   const [mode, setMode] = useState<SkillsDisplayMode | 'pending'>('pending');
   const handleModeChange = useCallback((next: SkillsDisplayMode) => setMode(next), []);
+  const isMobile = useIsMobile();
+  // Phones: the orbit picks one domain and only its card is shown.
+  const [domain, setDomain] = useState(0);
+  const domainPanelId = useId();
   const show3D = mode === '3d';
   // Cards (and their hint) show below md always, and on desktop in cards mode.
   const cardsVisibility = mode === 'cards' ? '' : 'md:hidden';
@@ -186,9 +205,9 @@ export default function SkillsSection() {
       {/* Single full-width child: the section itself is display:flex (globals.css). */}
       <div className="w-full">
         {/* Heading (centered column) */}
-        <Reveal className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <SectionHeading text="Skills" speed={60} />
-        </Reveal>
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <SectionHeading text="Skills" speed={70} size="xl" />
+        </div>
 
         {/* 3D constellation — full-width and unboxed; desktop-only & render-gated.
             On mobile / reduced-motion the gate renders nothing and the cards below take over.
@@ -204,19 +223,58 @@ export default function SkillsSection() {
           {/* Skill cards — the always-accessible display. Hidden on desktop only while
               the constellation is showing (reduced motion / no WebGL keep them). */}
           <p className={`mb-4 text-center font-mono text-xs text-cyber-accent sm:text-sm ${cardsVisibility}`}>
-            &gt; <span className="md:hidden">tap</span>
+            &gt; <span className="md:hidden">tap a planet, then</span>
             <span className="hidden md:inline">click</span> a skill to see where I use it
           </p>
-          <Reveal
-            stagger
-            className={`grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-6 ${cardsVisibility}`}
-          >
-            {skillCategories.map((category) => (
-              <RevealItem key={category.title}>
-                <SkillCategoryCard category={category} />
-              </RevealItem>
-            ))}
-          </Reveal>
+          {isMobile ? (
+            <>
+              <SkillsOrbit
+                domains={orbitDomains}
+                selected={domain}
+                onSelect={setDomain}
+                panelId={domainPanelId}
+              />
+              <div className="mb-4 mt-2 grid grid-cols-2 gap-2">
+                {skillCategories.map((category, i) => (
+                  <button
+                    key={category.title}
+                    type="button"
+                    aria-pressed={domain === i}
+                    aria-controls={domainPanelId}
+                    onClick={() => setDomain(i)}
+                    className={`inline-flex min-h-[44px] items-center gap-2 rounded-lg border px-3 text-left font-mono text-xs transition-colors ${
+                      domain === i
+                        ? 'border-cyber-brand bg-cyber-brand/15 text-cyber-primary'
+                        : 'border-cyber-primary/15 text-cyber-accent'
+                    }`}
+                  >
+                    <ClusterGlyph shape={category.glyph} color={category.color} size={12} />
+                    {category.title}
+                  </button>
+                ))}
+              </div>
+              <motion.div
+                id={domainPanelId}
+                key={domain}
+                initial={{ opacity: 0, y: 14 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.35, ease: EASE_OUT }}
+              >
+                <SkillCategoryCard category={skillCategories[domain]} />
+              </motion.div>
+            </>
+          ) : (
+            <Reveal
+              stagger
+              className={`grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-6 ${cardsVisibility}`}
+            >
+              {skillCategories.map((category) => (
+                <RevealItem key={category.title}>
+                  <SkillCategoryCard category={category} />
+                </RevealItem>
+              ))}
+            </Reveal>
+          )}
 
           {/* Screen-reader fallback while the (decorative) constellation replaces the cards. */}
           {show3D && (

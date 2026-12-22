@@ -41,7 +41,7 @@ function hasWebGL(): boolean {
     const canvas = document.createElement('canvas');
     const gl = canvas.getContext('webgl2') || canvas.getContext('webgl');
     webglSupport = !!gl;
-    // Release the probe immediately so it never coexists with the hero Prism's
+    // Release the probe immediately so it never coexists with the page backdrop's
     // or the constellation's context (browsers cap live contexts per page).
     gl?.getExtension('WEBGL_lose_context')?.loseContext();
   } catch {

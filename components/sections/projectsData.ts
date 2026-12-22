@@ -46,7 +46,7 @@ export const projects: Project[] = [
     tech: ['Next.js', 'JavaScript', 'Web Cryptography', 'Vercel'],
     github: 'https://github.com/mpgamer75/fall2024-webtech-210',
     demo: 'https://fall2024-webtech-210-saber11-charles-projects-0eed9e6d.vercel.app/',
-    featured: true,
+    featured: false,
     imagePaths: ['/images/projects/Saber.png'],
   },
   {
@@ -72,7 +72,7 @@ export const projects: Project[] = [
       "Storefront for a women's fashion boutique in Santiago de los Caballeros: catalog, lookbook, wishlist and a cart that hands the order to WhatsApp, backed by an admin for products, stock and orders. Built as a Turborepo monorepo: a Next.js site on Supabase, plus a Tauri desktop point-of-sale app that shares the same pricing and order logic.",
     tech: ['Next.js', 'TypeScript', 'Supabase', 'Tauri', 'Turborepo', 'Vercel'],
     demo: 'https://lisatejada.com',
-    featured: true,
+    featured: false,
     imagePaths: [
       '/images/projects/lisatejada1.jpg',
       '/images/projects/lisatejada2.jpg',
