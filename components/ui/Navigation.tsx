@@ -1,8 +1,9 @@
 'use client';
 
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { Menu, X } from 'lucide-react';
+import { Menu, Terminal, X } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { CONSOLE_OPEN } from '@/components/ui/Console';
 import { navItems } from '@/lib/links';
 import { useIsMobile } from '@/hooks/useIsMobile';
 
@@ -157,6 +158,11 @@ export default function Navigation() {
     parkIndicator();
   };
 
+  const openConsole = () => {
+    setMenuRequested(false);
+    window.dispatchEvent(new Event(CONSOLE_OPEN));
+  };
+
   const solid = scrolled || isOpen;
 
   return (
@@ -219,9 +225,26 @@ export default function Navigation() {
                 </a>
               );
             })}
+            <button
+              type="button"
+              onClick={openConsole}
+              aria-label="Open the console (Ctrl or Command + K)"
+              title="Console (Ctrl/⌘ K)"
+              className="flex h-9 w-10 items-center justify-center rounded-lg text-cyber-secondary transition-colors hover:text-cyber-brand"
+            >
+              <Terminal size={17} aria-hidden="true" />
+            </button>
           </div>
 
-          <div className="md:hidden">
+          <div className="flex items-center gap-4 md:hidden">
+            <button
+              type="button"
+              onClick={openConsole}
+              aria-label="Open the console"
+              className="-m-2 rounded-lg p-3 text-cyber-primary transition-colors hover:text-cyber-secondary"
+            >
+              <Terminal size={22} aria-hidden="true" />
+            </button>
             <button
               ref={menuButtonRef}
               type="button"

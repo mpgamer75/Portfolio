@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Mail, Linkedin, Github, Phone, FileDown, ArrowUpRight, Copy, Check } from 'lucide-react';
 import { Reveal, RevealItem } from '@/components/ui/Reveal';
 import MagneticButton from '@/components/ui/MagneticButton';
+import StarButton from '@/components/ui/StarButton';
 import SplitHeading from '@/components/ui/SplitHeading';
 
 const EMAIL = 'charleslantiguajorge@gmail.com';
@@ -74,22 +75,21 @@ export default function ContactSection() {
       <div className="w-full max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
         {/* The star gathers here again (see StarBackdrop); the title sits on its
             lower corona. */}
-        <div
-          aria-hidden="true"
-          data-star-anchor="contact"
-          className="pointer-events-none mx-auto mt-28 h-52 w-52 sm:mt-40 sm:h-72 sm:w-72"
+        <StarButton
+          place="contact"
+          className="relative mx-auto block mt-28 h-52 w-52 sm:mt-40 sm:h-72 sm:w-72 [&_.star-hint]:hidden"
         />
         <Reveal className="relative mt-16 text-center sm:mt-20">
-          <h2 className="text-[2.1rem] min-[390px]:text-4xl font-bold text-cyber-primary sm:text-6xl md:text-7xl">
+          <h2 data-shock className="text-[2.1rem] min-[390px]:text-4xl font-bold text-cyber-primary sm:text-6xl md:text-7xl">
             <SplitHeading text="Let’s work together" />
           </h2>
-          <p className="mx-auto mb-8 mt-5 max-w-2xl font-mono text-sm text-cyber-accent sm:text-base">
+          <p data-shock className="mx-auto mb-8 mt-5 max-w-2xl font-mono text-sm text-cyber-accent sm:text-base">
             <span aria-hidden="true" className="text-cyber-brand">
               &gt;
             </span>{' '}
             Cybersecurity Consultant @ HeadMind Partners · Paris, France
           </p>
-          <div className="mb-12 flex flex-col items-center justify-center gap-3 sm:mb-16 sm:flex-row sm:gap-4">
+          <div data-shock className="mb-12 flex flex-col items-center justify-center gap-3 sm:mb-16 sm:flex-row sm:gap-4">
             <MagneticButton className="inline-flex" strength={10}>
               <a
                 href={`mailto:${EMAIL}?subject=Let%27s%20work%20together`}

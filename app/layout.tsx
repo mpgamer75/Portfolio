@@ -5,11 +5,9 @@ import './globals.css';
 
 // Mono-forward identity: JetBrains Mono drives display/headings (ties to the
 // DecryptedText motif), Inter carries body copy. Exposed as CSS variables.
-// Only the weights actually set on mono text: 400 body/labels, 600 the hero
-// subtitle, 700 headings + logo. (500 was downloaded but never used.)
+// No `weight`: the variable file, which HeroName animates.
 const display = JetBrains_Mono({
   subsets: ['latin'],
-  weight: ['400', '600', '700'],
   variable: '--font-display',
   display: 'swap',
 });
