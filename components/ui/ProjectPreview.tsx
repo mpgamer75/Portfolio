@@ -3,6 +3,7 @@
 import Image from 'next/image';
 import { Terminal, Code2, Shield, ShieldCheck } from 'lucide-react';
 import type { Project } from '@/components/sections/projectsData';
+import CipherVeil from '@/components/ui/CipherVeil';
 import { BLUR_DATA_URL } from '@/lib/images';
 
 /** Deterministic glyph for the image-less fallback, keyed off the lead tech. */
@@ -68,6 +69,7 @@ export default function ProjectPreview({ project, isMobile, priority, dense, lar
           placeholder="blur"
           blurDataURL={BLUR_DATA_URL}
         />
+        {large && <CipherVeil />}
         <span
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 bg-gradient-to-t from-cyber-darker/80 via-transparent to-transparent shadow-[inset_0_0_0_1px_rgba(255,255,255,0.08)]"

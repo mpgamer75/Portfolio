@@ -3,8 +3,9 @@
 import { motion } from 'framer-motion';
 import { ArrowRight, FileDown } from 'lucide-react';
 import AnimatedText from '@/components/ui/AnimatedText';
-import DecryptedText from '@/components/ui/DecryptedText';
+import HeroName from '@/components/ui/HeroName';
 import MagneticButton from '@/components/ui/MagneticButton';
+import StarButton from '@/components/ui/StarButton';
 import { socialLinks } from '@/lib/links';
 import { EASE_OUT } from '@/lib/motion';
 
@@ -31,15 +32,14 @@ export default function HeroSection() {
       <div aria-hidden="true" className="absolute inset-0 hero-grid" />
       {/* Where the backdrop forms the star: beside the text on desktop, rising
           from the bottom edge on narrower screens (see StarBackdrop). */}
-      <div
-        aria-hidden="true"
-        data-star-anchor="home"
-        className="pointer-events-none absolute left-1/2 top-[calc(100%-7.5rem)] h-[115vw] w-[115vw] -translate-x-1/2 sm:h-[90vw] sm:w-[90vw] lg:left-auto lg:right-[7vw] lg:top-1/2 lg:h-[min(56vh,31vw)] lg:w-[min(56vh,31vw)] lg:-translate-y-1/2 lg:translate-x-0"
+      <StarButton
+        place="home"
+        className="absolute left-1/2 top-[calc(100%-7.5rem)] h-[115vw] w-[115vw] -translate-x-1/2 max-lg:[&_.star-hint]:top-10 sm:h-[90vw] sm:w-[90vw] lg:left-auto lg:right-[7vw] lg:top-1/2 lg:h-[min(56vh,31vw)] lg:w-[min(56vh,31vw)] lg:-translate-y-1/2 lg:translate-x-0"
       />
 
-      <div className="relative z-10 max-w-7xl mx-auto w-full xl:px-8">
-        <div className="max-w-3xl text-center lg:max-w-[54%] lg:text-left max-lg:mx-auto">
-          <p className="font-mono text-[11px] min-[430px]:text-xs sm:text-sm text-cyber-accent mb-3 sm:mb-4">
+      <div className="pointer-events-none relative z-10 max-w-7xl mx-auto w-full xl:px-8">
+        <div className="pointer-events-auto max-w-3xl text-center lg:max-w-[54%] lg:text-left max-lg:mx-auto">
+          <p data-shock className="font-mono text-[11px] min-[430px]:text-xs sm:text-sm text-cyber-accent mb-3 sm:mb-4">
             <span
               aria-hidden="true"
               className="inline-block h-2 w-2 rounded-full bg-cyber-brand mr-2.5 align-middle"
@@ -52,18 +52,12 @@ export default function HeroSection() {
           {/* 2rem below 360px: "Lantigua Jorge" in mono at text-4xl is ~302px,
               wider than a 320px viewport's 288px content box. */}
           <h1 className="text-[2rem] min-[360px]:text-4xl sm:text-6xl md:text-7xl lg:text-6xl xl:text-7xl font-bold leading-[0.98] mb-4 sm:mb-6">
-            <DecryptedText
-              text={'Charles\nLantigua Jorge'}
-              animateOn="mount"
-              speed={35}
-              revealDirection="start"
-              className="text-cyber-primary"
-              encryptedClassName="text-cyber-brand/70"
-            />
+            <HeroName />
           </h1>
 
           <motion.div
             {...rise(0)}
+            data-shock
             className="text-sm min-[360px]:text-base sm:text-2xl md:text-3xl font-semibold text-cyber-secondary mb-5 sm:mb-7 min-h-[1.5em] whitespace-nowrap flex items-center justify-center lg:justify-start"
           >
             <span aria-hidden="true" className="text-cyber-brand2 font-mono mr-2">
@@ -79,6 +73,7 @@ export default function HeroSection() {
 
           <motion.p
             {...rise(1)}
+            data-shock
             className="text-base sm:text-lg text-cyber-accent max-w-2xl mx-auto lg:mx-0 mb-8 sm:mb-10 leading-relaxed"
           >
             I build offensive-security tooling and SOC automation — from Red Team
@@ -86,7 +81,7 @@ export default function HeroSection() {
             and threat detection.
           </motion.p>
 
-          <div className="flex flex-col sm:flex-row gap-2.5 sm:gap-4 justify-center lg:justify-start items-center mb-6 sm:mb-8">
+          <div data-shock className="flex flex-col sm:flex-row gap-2.5 sm:gap-4 justify-center lg:justify-start items-center mb-6 sm:mb-8">
             <MagneticButton className="inline-flex w-full sm:w-auto">
               <a
                 href="/cv.pdf"
@@ -121,6 +116,7 @@ export default function HeroSection() {
 
           <motion.div
             {...rise(2)}
+            data-shock
             className="flex gap-1 justify-center lg:justify-start items-center lg:-ml-2.5"
           >
             {socialLinks.map(({ href, label, Icon }) => (

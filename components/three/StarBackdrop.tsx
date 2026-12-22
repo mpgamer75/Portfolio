@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useReducedMotion } from 'framer-motion';
 import { Geometry, Mesh, Program, Renderer } from 'ogl';
+import { NOVA_BLAST, NOVA_REQUEST, STAR_WAKE, shockPage, starState, type BlastDetail } from '@/lib/star';
 
 /*
  * The page's single fixed backdrop: the star of the Skills system, seen from
@@ -17,11 +18,25 @@ import { Geometry, Mesh, Program, Renderer } from 'ogl';
  * drawn at the element's centre, sized to its box, and scrolls with the page.
  * Between anchors only the starfield is left, and frames are drawn only when
  * something moves, so the GPU is idle while the visitor reads.
+ *
+ * Two more things happen here, both steered from lib/star.ts:
+ *   nova    hold the star and it charges, blows (a shock front crosses the whole
+ *           page), and its particles write the site's logo before falling back.
+ *   flight  the starfield becomes a tunnel flown through by scrolling, and fast
+ *           scrolling anywhere draws the stars out into streaks.
  */
 
 const MAX_BODY_PIXELS = 900 * 900;
 const PARTICLES_DESKTOP = 9000;
 const PARTICLES_MOBILE = 3200;
+const STREAKS_DESKTOP = 700;
+const STREAKS_MOBILE = 240;
+/** What the particles spell after a nova. */
+const WORD = '<CL />';
+/** Seconds of holding until the star blows. */
+const CHARGE_TIME = 1.15;
+/** The nova, in seconds after the blast. */
+const NOVA = { scatter: 0.75, gathered: 1.9, leave: 4.3, end: 6 };
 /** The body quad reaches this many star radii from the centre. */
 const BODY_EXTENT = 3.3;
 
@@ -60,6 +75,8 @@ const BODY_FRAGMENT = /* glsl */ `
   precision highp float;
   uniform float uTime;
   uniform float uForm;
+  uniform float uBody;   // how whole the body is (0 after a blast)
+  uniform float uCharge;
   uniform vec3 uStar;
   uniform vec2 uTilt;
   varying vec2 vP;
@@ -111,16 +128,39 @@ const BODY_FRAGMENT = /* glsl */ `
     corona *= (1.0 - core) * (1.0 - smoothstep(1.9, 3.3, d));
     rgb += mix(vec3(0.08, 0.72, 0.48), vec3(0.62, 1.0, 0.84), exp(-o * 5.0)) * corona;
 
+    float whole = min(uForm, uBody);
+    // Charging: white heat wells up from the middle and the corona flares.
+    rgb *= 1.0 + 0.9 * uCharge;
+    rgb += vec3(0.75, 1.0, 0.9) * uCharge * uCharge * (core * (1.1 - 0.7 * d) + exp(-o * 3.0) * 0.5 * (1.0 - core));
     // Coming apart: the surface burns through from the thin places first, with a
     // bright edge, while the particles leave.
     float burn = fbm(vec3(vP * 2.6, 4.0)) * 0.8 + 0.1;
-    float keep = smoothstep(burn - 0.02, burn + 0.1, uForm * 1.15);
-    float edge = keep * (1.0 - smoothstep(burn + 0.1, burn + 0.24, uForm * 1.15));
-    float glow = uForm * uForm; // the light around it simply dims
-    rgb = rgb * mix(glow, keep * smoothstep(0.0, 0.5, uForm), core) + vec3(0.3, 1.0, 0.68) * edge * core * 0.6;
+    float keep = smoothstep(burn - 0.02, burn + 0.1, whole * 1.15);
+    float edge = keep * (1.0 - smoothstep(burn + 0.1, burn + 0.24, whole * 1.15));
+    float glow = whole * whole; // the light around it simply dims
+    rgb = rgb * mix(glow, keep * smoothstep(0.0, 0.5, whole), core) + vec3(0.3, 1.0, 0.68) * edge * core * 0.6;
     // Half a level of dither: 8-bit banding shows in a wide dark glow.
     rgb += (hash(vec3(gl_FragCoord.xy, 1.0)) - 0.5) / 255.0;
     gl_FragColor = vec4(max(rgb, 0.0), core * keep);
+  }
+`;
+
+const FIELD_HOME = /* glsl */ `
+  uniform float uFlight;
+  uniform float uFlightZ;
+  // A star's place on screen (CSS px) and its nearness 0..1. \`lag\` looks a
+  // little into its past: streaks run from lag 0 to lag > 0.
+  vec3 fieldHome(vec3 field, float lag) {
+    float depth = field.z;
+    vec2 flat2 = vec2(field.x, fract(field.y - uScroll * (0.04 + 0.22 * depth * depth))) * (uRes + 40.0) - 20.0;
+    flat2.y += lag * (0.15 + depth * depth) * uRes.y;
+    // In the tunnel, z runs from 1 (far) to 0 (at the visitor).
+    float z = fract(field.z * 7.31 - uFlightZ) * 0.98 + 0.02;
+    vec2 ray = (field.xy - 0.5) * 2.0;
+    ray += normalize(ray + 0.001) * 0.16; // keep the axis clear
+    float zl = z + abs(lag) * 0.9;
+    vec2 tunnel = uRes * 0.5 + ray * max(uRes.x, uRes.y) * 0.24 / zl;
+    return vec3(mix(flat2, tunnel, uFlight), mix(depth, (1.0 - z) * smoothstep(0.0, 0.12, z), uFlight));
   }
 `;
 
@@ -129,6 +169,7 @@ const POINT_VERTEX = /* glsl */ `
   attribute vec4 seed;     // 0..1 randoms
   attribute vec3 field;    // starfield home: x, y in 0..1, depth 0..1
   attribute float ring;
+  attribute vec2 glyph;    // place in the word, in half-widths
   uniform vec2 uRes;
   uniform vec3 uStar;
   uniform float uTime;
@@ -137,9 +178,14 @@ const POINT_VERTEX = /* glsl */ `
   uniform float uDpr;
   uniform vec2 uTilt;
   uniform float uClear;   // CSS px: the ring thins out left of this line (the hero's text)
+  uniform float uCharge;
+  uniform float uBlast;   // how far the blast has thrown them, in star radii
+  uniform float uWord;    // 0 star, 1 word
+  uniform vec3 uWordAt;   // centre x, y, half-width
   uniform vec3 uPointer; // x, y (CSS px), strength
   varying float vAlpha;
   varying float vHeat;
+  ${FIELD_HOME}
 
   vec3 turnX(vec3 p, float a) { return vec3(p.x, p.y * cos(a) - p.z * sin(a), p.y * sin(a) + p.z * cos(a)); }
   vec3 turnY(vec3 p, float a) { return vec3(p.x * cos(a) + p.z * sin(a), p.y, p.z * cos(a) - p.x * sin(a)); }
@@ -163,10 +209,22 @@ const POINT_VERTEX = /* glsl */ `
     vec2 star = uStar.xy + vec2(p.x, -p.y) * uStar.z * persp;
     float hidden = p.z < 0.0 ? 1.0 - smoothstep(0.96, 1.02, length(p.xy)) : 0.0;
 
+    // Charging pulls everything in, trembling. The blast throws it out.
+    vec2 out2 = star - uStar.xy;
+    out2 *= 1.0 - uCharge * (ring > 0.5 ? 0.42 : 0.12);
+    out2 += (vec2(seed.y, seed.z) - 0.5) * uCharge * uCharge * uStar.z * 0.09 * sin(uTime * 60.0 + seed.x * 40.0);
+    out2 += normalize(out2 + (seed.zw - 0.5) * uStar.z * 0.8) * uBlast * uStar.z * (0.6 + 3.6 * seed.z * seed.y + 1.2 * seed.w);
+    star = uStar.xy + out2;
+    float w = smoothstep(seed.w * 0.4, seed.w * 0.4 + 0.6, uWord);
+    vec2 written = uWordAt.xy + glyph * uWordAt.z;
+    written += vec2(sin(uTime * 1.7 + seed.x * 40.0), cos(uTime * 1.3 + seed.y * 40.0)) * uWordAt.z * 0.006;
+    star = mix(star, written, w);
+    hidden *= (1.0 - w) * (1.0 - min(uBlast, 1.0));
+
     // Starfield: near stars slide further than far ones as the page scrolls.
-    float depth = field.z;
-    vec2 home = vec2(field.x, fract(field.y - uScroll * (0.04 + 0.22 * depth * depth))) * (uRes + 40.0) - 20.0;
-    home += uTilt * vec2(-14.0, 14.0) * depth;
+    vec3 place = fieldHome(field, 0.0);
+    float depth = place.z;
+    vec2 home = place.xy + uTilt * vec2(-14.0, 14.0) * depth;
 
     // Everyone leaves at a slightly different moment, on a curved path.
     float f = smoothstep(seed.w * 0.45, seed.w * 0.45 + 0.55, uForm);
@@ -176,17 +234,20 @@ const POINT_VERTEX = /* glsl */ `
 
     vec2 gap = px - uPointer.xy;
     float reach = max(90.0, uStar.z * 0.55);
-    float push = exp(-dot(gap, gap) / (reach * reach)) * uPointer.z * f;
+    float push = exp(-dot(gap, gap) / (reach * reach)) * uPointer.z * f * (1.0 - 0.8 * w); // the word stays legible
     px += normalize(gap + 0.001) * push * reach * 0.42;
 
     float lifeFade = ring > 0.5 ? 0.45 + 0.55 * seed.x : sin(3.1416 * fract(seed.x + uTime * (0.03 + 0.05 * seed.y)));
     float starAlpha = lifeFade * (1.0 - hidden) * (0.35 + 0.35 * persp);
-    starAlpha *= mix(0.12, 1.0, smoothstep(uClear - 160.0, uClear + 80.0, px.x));
+    starAlpha = mix(starAlpha, 0.5 + 0.4 * seed.x, max(w, min(uBlast, 1.0) * 0.6));
+    starAlpha *= mix(mix(0.12, 1.0, max(w, min(uBlast, 1.0))), 1.0, smoothstep(uClear - 160.0, uClear + 80.0, px.x));
     // Only one particle in fourteen stays lit out in the field.
-    float fieldAlpha = step(seed.y, 0.07) * (0.18 + 0.6 * depth * depth);
+    float fieldAlpha = step(seed.y, mix(0.07, 0.4, uFlight)) * (0.18 + (0.6 + 0.6 * uFlight) * depth * depth);
     vAlpha = mix(fieldAlpha, starAlpha, f) + push * 0.5;
     vHeat = mix(0.75 * seed.z, 0.25 + 0.6 * seed.x, f);
-    float size = mix(0.9 + 1.5 * depth * depth, (0.9 + 1.5 * seed.z * seed.z) * persp, f);
+    persp = mix(persp, 1.0, w);
+    vHeat = mix(vHeat, 1.0, uCharge * 0.8 * f);
+    float size = mix(0.9 + (1.5 + 1.8 * uFlight) * depth * depth, (0.9 + 1.5 * seed.z * seed.z) * persp, f);
     gl_PointSize = max(1.0, (size + push * 1.5) * uDpr * 1.5);
     gl_Position = vec4(px.x / uRes.x * 2.0 - 1.0, 1.0 - px.y / uRes.y * 2.0, 0.0, 1.0);
   }
@@ -203,6 +264,79 @@ const POINT_FRAGMENT = /* glsl */ `
     gl_FragColor = vec4(col * a, 0.0);
   }
 `;
+
+const STREAK_VERTEX = /* glsl */ `
+  attribute vec3 position; // starfield home, as in POINT_VERTEX
+  attribute float tail;    // 0 at the star, 1 at the end of its streak
+  uniform vec2 uRes;
+  uniform float uScroll;
+  uniform float uWarp;     // scroll speed, signed
+  varying float vAlpha;
+  ${FIELD_HOME}
+  void main() {
+    vec3 p = fieldHome(position, tail * uWarp);
+    vAlpha = (1.0 - tail) * smoothstep(0.0, 0.12, abs(uWarp)) * (0.12 + 0.75 * p.z * p.z);
+    gl_Position = vec4(p.x / uRes.x * 2.0 - 1.0, 1.0 - p.y / uRes.y * 2.0, 0.0, 1.0);
+  }
+`;
+
+const STREAK_FRAGMENT = /* glsl */ `
+  precision highp float;
+  varying float vAlpha;
+  void main() {
+    gl_FragColor = vec4(vec3(0.5, 1.0, 0.8) * vAlpha, 0.0);
+  }
+`;
+
+const WAVE_FRAGMENT = /* glsl */ `
+  precision highp float;
+  uniform vec3 uWave; // centre x, y (CSS px), radius
+  uniform float uWaveFade;
+  uniform vec2 uRes;
+  varying vec2 vPx;
+  void main() {
+    float d = distance(vPx, uWave.xy) - uWave.z;
+    // A hard front with a long wake behind it.
+    float front = exp(-abs(d) / 5.0) + (d < 0.0 ? exp(d / 110.0) * 0.3 : 0.0);
+    float flash = exp(-uWave.z / 260.0) * exp(-distance(vPx, uWave.xy) / 480.0);
+    vec3 rgb = vec3(0.35, 1.0, 0.7) * front * uWaveFade + vec3(0.8, 1.0, 0.92) * flash;
+    gl_FragColor = vec4(rgb, 0.0);
+  }
+`;
+
+const WAVE_VERTEX = /* glsl */ `
+  attribute vec2 position;
+  uniform vec2 uRes;
+  varying vec2 vPx;
+  void main() {
+    vPx = vec2(position.x + 1.0, 1.0 - position.y) * 0.5 * uRes;
+    gl_Position = vec4(position, 0.0, 1.0);
+  }
+`;
+
+/** Random points inside the letters of WORD; x spans -1..1. */
+function sampleWord(count: number, rand: () => number) {
+  const out = new Float32Array(count * 2);
+  const canvas = document.createElement('canvas');
+  const w = (canvas.width = 480);
+  const h = (canvas.height = 150);
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  if (!ctx) return out;
+  ctx.font = `700 ${w / WORD.length / 0.62}px ${getComputedStyle(document.documentElement).getPropertyValue('--font-display') || 'monospace'}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(WORD, w / 2, h / 2, w);
+  const pixels = ctx.getImageData(0, 0, w, h).data;
+  const inside: number[] = [];
+  for (let i = 0; i < w * h; i++) if (pixels[i * 4 + 3] > 128) inside.push(i);
+  if (inside.length === 0) return out;
+  for (let i = 0; i < count; i++) {
+    const at = inside[Math.floor(rand() * inside.length)];
+    out[i * 2] = (((at % w) + rand()) / w) * 2 - 1;
+    out[i * 2 + 1] = ((Math.floor(at / w) + rand() - h / 2) / w) * 2;
+  }
+  return out;
+}
 
 /** Small seeded generator, so every visit draws the same star. */
 function rng(seed: number) {
@@ -241,7 +375,7 @@ function buildParticles(count: number) {
     for (let k = 0; k < 4; k++) seed[i * 4 + k] = rand();
     for (let k = 0; k < 3; k++) field[i * 3 + k] = rand();
   }
-  return { position, seed, field, ring };
+  return { position, seed, field, ring, glyph: sampleWord(count, rand) };
 }
 
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
@@ -276,6 +410,16 @@ export default function StarBackdrop() {
     const uniforms = {
       uTime: { value: 8 },
       uForm: { value: 0 },
+      uBody: { value: 1 },
+      uCharge: { value: 0 },
+      uBlast: { value: 0 },
+      uWord: { value: 0 },
+      uWordAt: { value: [0, 0, 1] },
+      uWave: { value: [0, 0, 0] },
+      uWaveFade: { value: 0 },
+      uFlight: { value: 0 },
+      uFlightZ: { value: 0 },
+      uWarp: { value: 0 },
       uScroll: { value: 0 },
       uDpr: { value: 1 },
       uRes: { value: [1, 1] },
@@ -306,9 +450,37 @@ export default function StarBackdrop() {
         seed: { size: 4, data: data.seed },
         field: { size: 3, data: data.field },
         ring: { size: 1, data: data.ring },
+        glyph: { size: 2, data: data.glyph },
       }),
       program: makeProgram(POINT_VERTEX, POINT_FRAGMENT),
       mode: gl.POINTS,
+      frustumCulled: false,
+    });
+
+    const streakCount = phone ? STREAKS_MOBILE : STREAKS_DESKTOP;
+    const streakAt = new Float32Array(streakCount * 6);
+    const streakTail = new Float32Array(streakCount * 2);
+    const rand = rng(11);
+    for (let i = 0; i < streakCount; i++) {
+      const at = [rand(), rand(), rand()];
+      streakAt.set(at, i * 6);
+      streakAt.set(at, i * 6 + 3);
+      streakTail[i * 2 + 1] = 1;
+    }
+    const streaks = new Mesh(gl, {
+      geometry: new Geometry(gl, {
+        position: { size: 3, data: streakAt },
+        tail: { size: 1, data: streakTail },
+      }),
+      program: makeProgram(STREAK_VERTEX, STREAK_FRAGMENT),
+      mode: gl.LINES,
+      frustumCulled: false,
+    });
+    const wave = new Mesh(gl, {
+      geometry: new Geometry(gl, {
+        position: { size: 2, data: new Float32Array([-1, -1, 3, -1, -1, 3]) },
+      }),
+      program: makeProgram(WAVE_VERTEX, WAVE_FRAGMENT),
       frustumCulled: false,
     });
 
@@ -320,6 +492,14 @@ export default function StarBackdrop() {
     let form = 0;
     let intro = reduced ? 1 : 0;
     let scroll = window.scrollY;
+    let lastScroll = scroll;
+    let charge = 0;
+    let askedUntil = 0;
+    let nova = -1; // seconds since the blast, -1 when there is none
+    let flight = 0;
+    let flightZ = starState.flightZ;
+    let warp = 0;
+    let anchor: HTMLElement | null = null;
     const tilt = [0, 0];
     const pointer = { x: -9999, y: -9999, nx: 0, ny: 0, strength: 0, target: 0 };
     let slowFrames = 0;
@@ -340,6 +520,7 @@ export default function StarBackdrop() {
     /** The anchor nearest to the middle of the screen, and how formed the star is there. */
     const readAnchor = () => {
       let best = 0;
+      anchor = null;
       const wide = window.innerWidth >= 1024; // the lg: breakpoint, scrollbar included
       for (const el of document.querySelectorAll<HTMLElement>('[data-star-anchor]')) {
         const r = el.getBoundingClientRect();
@@ -354,10 +535,28 @@ export default function StarBackdrop() {
           : 1 - smooth(0.45, 1.1, y / height);
         if (f < best || f === 0) continue;
         best = f;
+        anchor = el;
         uniforms.uClear.value = wide && el.dataset.starAnchor === 'home' ? Math.max(r.left - r.width * 0.34, width * 0.58) : -9999;
         uniforms.uStar.value = [r.left + r.width / 2, y, Math.min(r.width, r.height) / 2];
       }
       return reduced && best > 0 ? 1 : best;
+    };
+
+    const blast = () => {
+      if (reduced || nova >= 0 || form < 0.5) return;
+      nova = 0;
+      starState.holding = false;
+      const [x, y] = uniforms.uStar.value;
+      const detail: BlastDetail = { x, y, speed: Math.max(width, height) * 0.95 };
+      window.dispatchEvent(new CustomEvent(NOVA_BLAST, { detail }));
+      shockPage(detail);
+      wake();
+    };
+
+    // Asked for from the console: the star may still be scrolling into view.
+    const onRequest = () => {
+      askedUntil = performance.now() + 5000;
+      wake();
     };
 
     const frame = (now: number) => {
@@ -380,6 +579,45 @@ export default function StarBackdrop() {
       tilt[1] += dy * ease * 0.5;
       pointer.strength += (pointer.target - pointer.strength) * ease;
 
+      // Hold to charge; let go too early and it calms down.
+      const chargeStep = starState.holding && nova < 0 && form > 0.5 ? dt / CHARGE_TIME : -dt * 2.2;
+      charge = clamp01(charge + chargeStep);
+      if (now < askedUntil && form > 0.92) {
+        askedUntil = 0;
+        blast();
+      }
+      if (charge >= 1) blast();
+      if (nova >= 0) {
+        charge = Math.max(0, charge - dt * 9);
+        nova += dt;
+        if (nova > NOVA.end) nova = -1;
+      }
+      anchor?.style.setProperty('--charge', charge.toFixed(3));
+      const t = nova;
+      const on = t >= 0;
+      uniforms.uCharge.value = charge;
+      uniforms.uBlast.value = on ? (1 - Math.pow(1 - clamp01(t / NOVA.scatter), 3)) * (1 - smooth(NOVA.scatter, NOVA.gathered, t)) : 0;
+      uniforms.uWord.value = on ? smooth(NOVA.scatter * 0.8, NOVA.gathered, t) * (1 - smooth(NOVA.leave, NOVA.end - 0.3, t)) : 0;
+      uniforms.uBody.value = on ? smooth(NOVA.leave + 0.3, NOVA.end, t) : 1;
+      const [sx, sy, sr] = uniforms.uStar.value;
+      const wordWidth = Math.min(sr * 1.25, width * 0.42);
+      uniforms.uWordAt.value = [sx, Math.min(sy, height - wordWidth * 0.3 - 16), wordWidth];
+      uniforms.uWave.value = [sx, sy, sr * 0.6 + Math.max(0, t) * Math.max(width, height) * 0.95];
+      uniforms.uWaveFade.value = on ? 1 - smooth(0.5, 1.5, t) : 0;
+
+      flight += (starState.flight - flight) * ease * 0.6;
+      if (Math.abs(starState.flight - flight) < 0.003) flight = starState.flight;
+      const flown = (starState.flightZ - flightZ) * ease;
+      flightZ += flown;
+      uniforms.uFlight.value = flight;
+      uniforms.uFlightZ.value = flightZ;
+      // Streak length: how fast the sky is moving right now.
+      const speed = flight > 0.5 ? (flown / dt) * 0.16 : ((scroll - lastScroll) / height / dt) * 0.02;
+      lastScroll = scroll;
+      warp += (Math.max(-0.5, Math.min(0.5, speed)) - warp) * Math.min(1, ease * 1.6);
+      if (reduced || Math.abs(warp) < 0.0015) warp = 0;
+      uniforms.uWarp.value = warp;
+
       const shown = form * (1 - Math.pow(1 - intro, 3));
       uniforms.uForm.value = shown;
       uniforms.uScroll.value = reduced ? 0 : scroll / height;
@@ -389,8 +627,10 @@ export default function StarBackdrop() {
       gl.clearColor(0, 0, 0, 0);
       gl.clear(gl.COLOR_BUFFER_BIT);
       renderer.autoClear = false;
-      if (shown > 0.01) renderer.render({ scene: body });
+      if (warp !== 0) renderer.render({ scene: streaks });
+      if (shown > 0.01 && uniforms.uBody.value > 0) renderer.render({ scene: body });
       renderer.render({ scene: points });
+      if (on && t < 1.6) renderer.render({ scene: wave });
 
       // One-way fallback for slow GPUs: drop the resolution, twice at most.
       if (shown > 0.9 && dtMs < 200 && quality > 0.5) {
@@ -409,7 +649,8 @@ export default function StarBackdrop() {
 
       const moving =
         !reduced &&
-        (form > 0 || target > 0 || scroll !== window.scrollY || Math.abs(dx) + Math.abs(dy) > 0.004);
+        (form > 0 || target > 0 || charge > 0 || nova >= 0 || warp !== 0 ||
+          flight !== starState.flight || Math.abs(starState.flightZ - flightZ) > 0.0005 || scroll !== window.scrollY || Math.abs(dx) + Math.abs(dy) > 0.004);
       if (moving) wake();
       else last = 0;
     };
@@ -451,6 +692,8 @@ export default function StarBackdrop() {
     const ro = new ResizeObserver(resize);
     ro.observe(host);
     window.addEventListener('scroll', wake, { passive: true });
+    window.addEventListener(STAR_WAKE, wake);
+    window.addEventListener(NOVA_REQUEST, onRequest);
     window.addEventListener('pointermove', onPointer, { passive: true });
     document.documentElement.addEventListener('pointerleave', onLeave);
     document.addEventListener('visibilitychange', onVisibility);
@@ -461,6 +704,8 @@ export default function StarBackdrop() {
       if (raf > 0) cancelAnimationFrame(raf);
       ro.disconnect();
       window.removeEventListener('scroll', wake);
+      window.removeEventListener(STAR_WAKE, wake);
+      window.removeEventListener(NOVA_REQUEST, onRequest);
       window.removeEventListener('pointermove', onPointer);
       document.documentElement.removeEventListener('pointerleave', onLeave);
       document.removeEventListener('visibilitychange', onVisibility);

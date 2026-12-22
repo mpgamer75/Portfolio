@@ -26,7 +26,9 @@ Ce portfolio est :
 - Carte 3D des compétences : un système stellaire en WebGL (shaders maison) — l'étoile est mon profil, chaque domaine une planète, chaque compétence une lune, chaque projet un vaisseau. Le tout obéit à de la vraie mécanique : les planètes tournent autour de l'étoile sur des ellipses de Kepler (avec l'avance du périhélie de la relativité générale), les lunes sont en rotation synchrone et s'éclipsent, les vaisseaux volent à poussée constante en visant la position future de leur planète, se retournent à mi-parcours puis se mettent en orbite d'attente, et les chiffres affichés (vitesse orbitale, temps-lumière, retard d'horloge relativiste…) sortent des mêmes équations. Glisser pour tourner, cliquer l'étoile, une planète, une lune ou un vaisseau, double-cliquer pour plonger en gros plan, mettre le temps en pause ou l'accélérer (`components/three/`).
 - Navigation responsive (fonctionne même sur ton Nokia 3310).
 - Sections : Hero, About, Experience, Projects, Skills, Contact.
-- Timeline interactive (comme `git log --graph` mais en mieux).
+- Timeline interactive : sur ordinateur, on traverse la carrière en 3D au scroll.
+- Une console (`Ctrl/⌘ K` ou `/`) : `help`, `ls`, `open encryptor`, `cv`… chaque commande agit vraiment.
+- Une étoile à maintenir appuyée. À tes risques et périls.
 - Cartes de projets avec animations (hover effects > Comic Sans).
 - Design responsive (mobile, tablet, desktop, smartwatch... ok peut-être pas smartwatch).
 - Optimisé pour les performances (pas de `while(true)` ici).

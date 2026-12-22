@@ -5,6 +5,8 @@ import Navigation from '@/components/ui/Navigation';
 import ScrollProgress from '@/components/ui/ScrollProgress';
 import ClickSpark from '@/components/ui/ClickSpark';
 import ButtonFX from '@/components/ui/ButtonFX';
+import Console from '@/components/ui/Console';
+import Reticle from '@/components/ui/Reticle';
 import BackToTop from '@/components/ui/BackToTop';
 import HeroSection from '@/components/sections/HeroSection';
 import AboutSection from '@/components/sections/AboutSection';
@@ -34,6 +36,7 @@ export default function HomePage() {
       <ScrollProgress />
       <ClickSpark sparkColor="#34D399" duration={300} />
       <ButtonFX />
+      <Reticle />
 
       <main
         id="main"
@@ -52,6 +55,7 @@ export default function HomePage() {
 
       <Footer />
       <BackToTop />
+      <Console />
     </div>
     </ProjectModalProvider>
   );

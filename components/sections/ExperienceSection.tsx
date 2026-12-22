@@ -1,10 +1,12 @@
 'use client';
 
+import { useEffect, useSyncExternalStore } from 'react';
 import { MapPin, Calendar } from 'lucide-react';
 import { Reveal } from '@/components/ui/Reveal';
 import SectionHeading from '@/components/ui/SectionHeading';
 import ExpandableList from '@/components/ui/ExpandableList';
 import { TimelineNode, TimelineRail } from '@/components/ui/TimelineRail';
+import TimeFlight from '@/components/ui/TimeFlight';
 import SpotlightCard from '@/components/ui/SpotlightCard';
 import { jobs, type Job } from './experienceData';
 
@@ -85,7 +87,94 @@ function CurrentRoleCard({ job }: { job: Job }) {
   );
 }
 
+/** One stop of the flight: everything on the card, nothing folded. */
+function FlightCard({ job }: { job: Job }) {
+  return (
+    <article className="cyber-card rounded-2xl p-8 shadow-[0_40px_120px_-30px_rgba(0,0,0,1)]">
+      <div className="flex items-start justify-between gap-6">
+        <div>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <h3 className="text-2xl font-bold text-white">{job.title}</h3>
+            <TypeChip type={job.type} />
+          </div>
+          <p className="mt-1 font-mono text-base text-cyber-brand">{job.company}</p>
+        </div>
+        <div className="flex-shrink-0 space-y-1 text-right font-mono text-xs leading-5 text-cyber-accent">
+          <p>{job.period}</p>
+          <p>{job.location}</p>
+        </div>
+      </div>
+      {job.summary && <p className="mt-5 leading-relaxed text-cyber-secondary">{job.summary}</p>}
+      {job.highlights.length > 0 && (
+        <ul className="mt-5 space-y-2">
+          {job.highlights.map((item) => (
+            <li key={item} className="flex text-[15px] leading-relaxed text-cyber-secondary">
+              <span aria-hidden="true" className="mr-2 text-cyber-brand2">
+                ▹
+              </span>
+              {item}
+            </li>
+          ))}
+        </ul>
+      )}
+    </article>
+  );
+}
+
+const flightStops = jobs.map((job) => ({
+  key: jobKey(job),
+  label: job.company.replace('General Consulate of the Dominican Republic', 'DR Consulate').replace(' Platform', ''),
+  year: job.current ? 'NOW' : (job.period.match(/\d{4}/)?.[0] ?? ''),
+  content: <FlightCard job={job} />,
+}));
+
+// The flight needs room for a whole card, and motion.
+const FLIGHT_QUERY =
+  '(min-width: 1024px) and (min-height: 700px) and (prefers-reduced-motion: no-preference)';
+const subscribeFlight = (callback: () => void) => {
+  const mq = window.matchMedia(FLIGHT_QUERY);
+  mq.addEventListener('change', callback);
+  return () => mq.removeEventListener('change', callback);
+};
+
 export default function ExperienceSection() {
+  const flight = useSyncExternalStore(
+    subscribeFlight,
+    () => window.matchMedia(FLIGHT_QUERY).matches,
+    () => false,
+  );
+
+  // The flight is taller than the timeline in the server HTML, and the skills
+  // scene settles later still, so a link straight to a later section would land
+  // short: hold on to the target while the page finds its height, until the
+  // visitor moves.
+  useEffect(() => {
+    const target = flight && window.location.hash.length > 1 && document.getElementById(window.location.hash.slice(1));
+    if (!target) return;
+    const ro = new ResizeObserver(() => target.scrollIntoView({ behavior: 'instant' }));
+    ro.observe(document.body);
+    const stop = () => ro.disconnect();
+    const timer = window.setTimeout(stop, 4000);
+    const inputs = ['wheel', 'touchstart', 'keydown', 'pointerdown'] as const;
+    inputs.forEach((type) => window.addEventListener(type, stop, { once: true, passive: true }));
+    return () => {
+      stop();
+      window.clearTimeout(timer);
+      inputs.forEach((type) => window.removeEventListener(type, stop));
+    };
+  }, [flight]);
+
+  if (flight) {
+    return (
+      <section id="experience" className="relative" style={{ scrollMarginTop: 0 }}>
+        <TimeFlight
+          heading={<SectionHeading text="Professional Experience" effect="flip" align="left" className="" />}
+          stops={flightStops}
+        />
+      </section>
+    );
+  }
+
   return (
     <section id="experience" className="relative py-16 sm:py-24 md:py-28">
       <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
