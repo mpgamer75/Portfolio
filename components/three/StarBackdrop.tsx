@@ -340,7 +340,7 @@ export default function StarBackdrop() {
     /** The anchor nearest to the middle of the screen, and how formed the star is there. */
     const readAnchor = () => {
       let best = 0;
-      const wide = width >= 1024;
+      const wide = window.innerWidth >= 1024; // the lg: breakpoint, scrollbar included
       for (const el of document.querySelectorAll<HTMLElement>('[data-star-anchor]')) {
         const r = el.getBoundingClientRect();
         if (r.width === 0 || r.bottom < -height || r.top > height * 2) continue;
