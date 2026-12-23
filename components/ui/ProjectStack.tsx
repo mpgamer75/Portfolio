@@ -52,18 +52,18 @@ function StackCard({
           </span>
         </button>
 
-        <div className="flex flex-col p-5 sm:p-8 lg:p-10">
-          <h3 className="font-display text-2xl font-bold leading-tight text-white sm:text-3xl lg:text-4xl">
+        <div className="flex flex-col p-5 sm:p-8 lg:p-[clamp(2.25rem,3.2vw,5rem)]">
+          <h3 className="font-display text-2xl font-bold leading-[1.05] text-white sm:text-3xl lg:text-[length:clamp(2.2rem,3.3vw,5rem)]">
             {project.title}
           </h3>
-          <p className="mt-3 line-clamp-4 text-sm leading-relaxed text-cyber-secondary sm:mt-4 sm:text-base md:line-clamp-5">
+          <p className="mt-3 line-clamp-4 text-sm leading-relaxed text-cyber-secondary sm:mt-4 sm:text-base md:line-clamp-6 sm:leading-relaxed lg:mt-6 lg:text-[length:clamp(1rem,1.2vw,1.6rem)] lg:leading-[1.6]">
             {project.tagline ?? project.description}
           </p>
           <ul className="mt-4 flex flex-wrap gap-1.5 sm:mt-6 sm:gap-2" aria-label="Technologies">
             {project.tech.slice(0, isMobile ? 4 : 7).map((t) => (
               <li
                 key={t}
-                className="rounded-md border border-cyber-brand/25 bg-cyber-brand/10 px-2 py-1 font-mono text-xs text-cyber-brand"
+                className="rounded-md border border-cyber-brand/25 bg-cyber-brand/10 px-2 py-1 font-mono text-xs text-cyber-brand 2xl:px-3 2xl:py-1.5 2xl:text-sm"
               >
                 {t}
               </li>

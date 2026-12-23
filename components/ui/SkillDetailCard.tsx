@@ -1,7 +1,7 @@
 'use client';
 
 import { motion } from 'framer-motion';
-import { ArrowRight, ArrowUpRight, Briefcase, FileDown, FolderGit2, Rocket, Sun, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, ArrowUpRight, Briefcase, FileDown, FolderGit2, Rocket, Sun, X } from 'lucide-react';
 import DecryptedText from '@/components/ui/DecryptedText';
 import ClusterGlyph from '@/components/three/ClusterGlyph';
 import type { SkillUsage } from '@/components/three/skillsMeta';
@@ -57,6 +57,8 @@ interface SkillDetailCardProps {
   onSelectSkill?: (label: string) => void;
   /** Opens a domain's planet (title === the domain's title). */
   onSelectDomain?: (title: string) => void;
+  /** Skill variant: on to the previous or next moon of the domain. */
+  onStep?: (dir: 1 | -1) => void;
 }
 
 /**
@@ -159,6 +161,7 @@ export default function SkillDetailCard({
   onOpenProject,
   onSelectSkill,
   onSelectDomain,
+  onStep,
 }: SkillDetailCardProps) {
   // Vertical centring lives in the motion values (`y: '-50%'`): framer writes an
   // inline transform, which would override a Tailwind translate utility here.
@@ -183,7 +186,7 @@ export default function SkillDetailCard({
         animate={{ x: 0, y: '-50%' }}
         exit={{ x: 24, y: '-50%' }}
         transition={{ type: 'spring', stiffness: 320, damping: 32 }}
-        className="pointer-events-auto absolute right-3 top-1/2 flex max-h-[84%] w-[min(430px,38%)] flex-col font-mono sm:right-6 lg:right-12"
+        className="pointer-events-auto absolute right-3 top-1/2 flex max-h-[84%] w-[min(430px,38%)] flex-col font-mono sm:right-6 lg:right-[var(--gutter)]"
       >
         {/* Single scroller: a long panel scrolls inside itself, never the page. */}
         <div className="relative min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain py-2 pl-1 pr-3 [scrollbar-color:rgba(255,255,255,0.2)_transparent] [scrollbar-width:thin]">
@@ -254,6 +257,23 @@ export default function SkillDetailCard({
                   </button>
                 ))}
               </div>
+            </div>
+          )}
+
+          {onStep && (
+            <div className="mb-5 flex gap-2" role="group" aria-label={`Other skills in ${data.domainLabel}`}>
+              {([-1, 1] as const).map((dir) => (
+                <button
+                  key={dir}
+                  type="button"
+                  onClick={() => onStep(dir)}
+                  className="inline-flex min-h-[40px] flex-1 items-center justify-center gap-2 rounded-md border border-white/15 text-xs text-cyber-secondary transition-colors hover:border-cyber-brand hover:text-white"
+                >
+                  {dir < 0 && <ArrowLeft size={14} aria-hidden="true" />}
+                  {dir < 0 ? 'Previous moon' : 'Next moon'}
+                  {dir > 0 && <ArrowRight size={14} aria-hidden="true" />}
+                </button>
+              ))}
             </div>
           )}
 

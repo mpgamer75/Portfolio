@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { FLIGHT_JUMP } from '@/lib/site';
 import { starState, wakeStar } from '@/lib/star';
 
 export interface FlightStop {
@@ -9,6 +10,9 @@ export interface FlightStop {
   label: string;
   /** Year shown while this stop is in front. */
   year: string;
+  /** Shown large beside the card. */
+  company: string;
+  detail: string;
   content: ReactNode;
 }
 
@@ -62,13 +66,13 @@ export default function TimeFlight({ heading, stops }: { heading: ReactNode; sto
         if (!card) return;
         const d = i - at; // stops ahead (+) or behind (−)
         const side = i % 2 ? 1 : -1;
-        // Ahead: small, off to one side, turned towards us. Behind: it rushes
-        // past the visitor's shoulder.
-        const x = d > 0 ? d * side * 1050 : -d * side * -700;
-        const y = d > 0 ? -d * 210 : -d * 160;
+        // Ahead: small, up in the tunnel, turned towards us. Behind: it rushes
+        // past the visitor's right shoulder. Never over the text on the left.
+        const x = d > 0 ? d * (side > 0 ? 900 : 340) : -d * 900;
+        const y = d > 0 ? -d * (side > 0 ? 150 : 420) : -d * 160;
         const z = d > 0 ? -d * 1500 : -d * 1050;
         const opacity = d > 0 ? Math.max(0, 1 - d * 0.68) : Math.max(0, 1 + d * 2.1);
-        card.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, ${z.toFixed(1)}px) rotateY(${(Math.max(-1, Math.min(1, d)) * side * -28).toFixed(2)}deg)`;
+        card.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, ${z.toFixed(1)}px) rotateY(${(Math.max(-1, Math.min(1, d)) * -26).toFixed(2)}deg)`;
         card.style.opacity = opacity.toFixed(3);
         card.style.zIndex = String(100 - i);
         card.style.pointerEvents = Math.abs(d) < 0.3 ? 'auto' : 'none';
@@ -103,20 +107,36 @@ export default function TimeFlight({ heading, stops }: { heading: ReactNode; sto
     };
   }, [last]);
 
-  const jump = (i: number) => {
+  const jump = useCallback((i: number) => {
     const track = trackRef.current;
     if (!track) return;
     const top = track.getBoundingClientRect().top + window.scrollY;
     window.scrollTo({ top: top + i * LEG * window.innerHeight, behavior: 'smooth' });
-  };
+  }, []);
+
+  useEffect(() => {
+    const onJump = (event: Event) => jump((event as CustomEvent<number>).detail);
+    window.addEventListener(FLIGHT_JUMP, onJump);
+    return () => window.removeEventListener(FLIGHT_JUMP, onJump);
+  }, [jump]);
+
 
   return (
     <div ref={trackRef} className="w-full" style={{ height: `${(last * LEG + 1) * 100}vh` }}>
-      <div className="sticky top-0 h-screen overflow-hidden">
-        <span aria-hidden="true" key={stops[current].year} className="flight-year">
-          {stops[current].year}
-        </span>
-        <div className="relative z-10 mx-auto max-w-5xl px-8 pt-24">{heading}</div>
+      <div className="sticky top-0 h-[calc(100vh-var(--bar)-var(--dock))] overflow-hidden">
+        {/* Left: where and when. Right: the card, and the tunnel it comes out of. */}
+        <div className="pointer-events-none absolute inset-y-0 left-[var(--gutter)] z-10 flex w-[calc(41vw-var(--gutter)*1.4)] flex-col justify-center gap-[5vh] pb-16 pt-20">
+          <div className="flight-heading">{heading}</div>
+          <div key={current} aria-hidden="true" className="flight-facts">
+            <span className="flight-year">{stops[current].year}</span>
+            <span className="mt-4 block text-[length:clamp(1.15rem,1.7vw,2.4rem)] font-semibold leading-tight text-cyber-brand">
+              {stops[current].company}
+            </span>
+            <span className="mt-2 block font-mono text-[length:clamp(0.75rem,0.9vw,1.15rem)] leading-relaxed text-cyber-accent">
+              {stops[current].detail}
+            </span>
+          </div>
+        </div>
 
         <ol className="flight-stage">
           {stops.map((stop, i) => (
@@ -134,8 +154,8 @@ export default function TimeFlight({ heading, stops }: { heading: ReactNode; sto
           ))}
         </ol>
 
-        <nav aria-label="Career stops" className="absolute inset-x-0 bottom-6 z-10 mx-auto max-w-5xl px-8">
-          <span aria-hidden="true" className="absolute left-8 right-8 top-[5px] h-px bg-cyber-primary/15">
+        <nav aria-label="Career stops" className="absolute inset-x-0 bottom-5 z-10 px-[var(--gutter)]">
+          <span aria-hidden="true" className="absolute inset-x-[var(--gutter)] top-[5px] h-px bg-cyber-primary/15">
             <span ref={lineRef} className="absolute inset-0 origin-left bg-cyber-brand" style={{ transform: 'scaleX(0)' }} />
           </span>
           <ul className="flex justify-between">

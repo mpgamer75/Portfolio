@@ -22,15 +22,13 @@ function GlyphIcon({ tech, size }: { tech: string; size: number }) {
   return <Shield className={cls} size={size} />;
 }
 
+/** The line hidden among the characters of one screenshot (see lib/flags.ts). */
+const LENS_NOTE = 'Q0x7cGxhaW5fdGV4dF93YXNfdGhlcmVfYWxsX2Fsb25nfQ==';
+
 interface ProjectPreviewProps {
   project: Project;
   isMobile?: boolean;
   priority?: boolean;
-  /**
-   * Layout-px sizing for hosts that are CSS-scaled up (the Folder's papers render
-   * at 2-3×), so the fallback glyph + tags read at a sane size on screen.
-   */
-  dense?: boolean;
   /** Half-page slot of the project stack: ask for a bigger file. */
   large?: boolean;
 }
@@ -44,7 +42,7 @@ interface ProjectPreviewProps {
  * is filled edge to edge, then tucked into the palette with a static 1px inner
  * border and a bottom fade to the page colour. Both overlays are static.
  */
-export default function ProjectPreview({ project, isMobile, priority, dense, large }: ProjectPreviewProps) {
+export default function ProjectPreview({ project, isMobile, priority, large }: ProjectPreviewProps) {
   const hasImage = !!project.imagePaths && project.imagePaths.length > 0;
 
   if (hasImage) {
@@ -56,20 +54,17 @@ export default function ProjectPreview({ project, isMobile, priority, dense, lar
           fill
           className={`object-cover ${large ? 'object-left-top' : 'object-top'}`}
           // Grid: 1 column on phones, 2 from `sm`, 3 inside max-w-5xl from `lg`.
-          // Folder papers are ~90 layout px scaled up to 3x.
           sizes={
-            dense
-              ? '280px'
-              : large
-              ? '(max-width: 767px) 100vw, 620px'
-              : '(max-width: 639px) 100vw, (max-width: 1023px) 50vw, 340px'
+            large
+              ? '(max-width: 767px) 100vw, 56vw'
+              : '(max-width: 639px) 100vw, (max-width: 1023px) 50vw, 32vw'
           }
           priority={priority}
           quality={isMobile && !large ? 50 : 75}
           placeholder="blur"
           blurDataURL={BLUR_DATA_URL}
         />
-        {large && <CipherVeil />}
+        {large && <CipherVeil note={project.title === 'Encryptor' ? LENS_NOTE : undefined} />}
         <span
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 bg-gradient-to-t from-cyber-darker/80 via-transparent to-transparent shadow-[inset_0_0_0_1px_rgba(255,255,255,0.08)]"
@@ -80,16 +75,14 @@ export default function ProjectPreview({ project, isMobile, priority, dense, lar
 
   return (
     <div
-      className={`absolute inset-0 flex flex-col items-center justify-center bg-cyber-darker cyber-grid ${
-        dense ? 'gap-0.5' : 'gap-2'
-      }`}
+      className={`absolute inset-0 flex flex-col items-center justify-center bg-cyber-darker cyber-grid gap-2`}
       aria-hidden="true"
     >
       <div className="absolute inset-0 bg-cyber-brand/5" />
-      <GlyphIcon tech={project.tech[0] || ''} size={dense ? 12 : isMobile ? 26 : 34} />
-      <div className={`relative flex flex-wrap justify-center ${dense ? 'gap-0.5 px-1' : 'gap-1 px-2'}`}>
-        {project.tech.slice(0, dense ? 1 : 2).map((t) => (
-          <span key={t} className={`font-mono leading-none text-cyber-brand/90 ${dense ? 'text-[6px]' : 'text-xs'}`}>
+      <GlyphIcon tech={project.tech[0] || ''} size={isMobile ? 26 : 34} />
+      <div className={`relative flex flex-wrap justify-center gap-1 px-2`}>
+        {project.tech.slice(0, 2).map((t) => (
+          <span key={t} className={`font-mono leading-none text-cyber-brand/90 text-xs`}>
             {t}
           </span>
         ))}

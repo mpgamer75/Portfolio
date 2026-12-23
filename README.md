@@ -27,7 +27,9 @@ Ce portfolio est :
 - Navigation responsive (fonctionne même sur ton Nokia 3310).
 - Sections : Hero, About, Experience, Projects, Skills, Contact.
 - Timeline interactive : sur ordinateur, on traverse la carrière en 3D au scroll.
-- Une console (`Ctrl/⌘ K` ou `/`) : `help`, `ls`, `open encryptor`, `cv`… chaque commande agit vraiment.
+- Une console (`Ctrl/⌘ K` ou `/`) : un vrai petit shell (système de fichiers, pipes, complétion) qui pilote le site en direct : `fly python`, `land airbus`, `nova`…
+- Un mini-CTF : cinq drapeaux cachés sur le site. Commence par `ctf`.
+- Un système stellaire de compétences qu'on peut survoler, visiter, ou piloter soi-même.
 - Une étoile à maintenir appuyée. À tes risques et périls.
 - Cartes de projets avec animations (hover effects > Comic Sans).
 - Design responsive (mobile, tablet, desktop, smartwatch... ok peut-être pas smartwatch).

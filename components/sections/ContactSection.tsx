@@ -72,18 +72,18 @@ export default function ContactSection() {
       {/* w-full: the section is a flex container, so without an explicit width this
           block would size to its content — and the no-wrap email row would push it
           wider than a phone screen instead of truncating. */}
-      <div className="w-full max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div className="shell">
         {/* The star gathers here again (see StarBackdrop); the title sits on its
             lower corona. */}
         <StarButton
           place="contact"
-          className="relative mx-auto block mt-28 h-52 w-52 sm:mt-40 sm:h-72 sm:w-72 [&_.star-hint]:hidden"
+          className="relative mx-auto block mt-28 h-52 w-52 sm:mt-40 sm:h-72 sm:w-72 lg:mt-36 lg:h-[min(38vh,27vw)] lg:w-[min(38vh,27vw)] [&_.star-hint]:hidden"
         />
-        <Reveal className="relative mt-16 text-center sm:mt-20">
-          <h2 data-shock className="text-[2.1rem] min-[390px]:text-4xl font-bold text-cyber-primary sm:text-6xl md:text-7xl">
+        <Reveal className="relative mt-16 text-center sm:mt-20 lg:mt-16">
+          <h2 data-shock className="text-[2.4rem] min-[390px]:text-[2.7rem] font-bold leading-[1.02] text-cyber-primary sm:text-6xl md:text-[length:8.05vw] md:tracking-[-0.045em]">
             <SplitHeading text="Let’s work together" />
           </h2>
-          <p data-shock className="mx-auto mb-8 mt-5 max-w-2xl font-mono text-sm text-cyber-accent sm:text-base">
+          <p data-shock className="mx-auto mb-8 mt-5 font-mono text-sm text-cyber-accent sm:text-base 2xl:text-xl">
             <span aria-hidden="true" className="text-cyber-brand">
               &gt;
             </span>{' '}
@@ -115,34 +115,34 @@ export default function ContactSection() {
         </Reveal>
 
         {/* Contact channels — one readout list, not four identical cards. */}
-        <Reveal stagger className="mx-auto max-w-3xl">
-          <ul className="divide-y divide-cyber-primary/10 border-y border-cyber-primary/10">
+        <Reveal stagger>
+          <ul className="divide-y divide-white/10 border-y border-white/10 lg:grid lg:grid-cols-4 lg:divide-x lg:divide-y-0">
             {contactMethods.map((method) => {
               const Icon = method.icon;
               const external = method.href.startsWith('http');
               const isEmail = method.label === 'Email';
               return (
-                <li key={method.label}>
+                <li key={method.label} className="lg:px-[clamp(1rem,1.6vw,2.5rem)] lg:first:pl-0 lg:last:pr-0">
                   <RevealItem className="flex items-center gap-1">
                     <a
                       href={method.href}
                       target={external ? '_blank' : undefined}
                       rel={external ? 'noopener noreferrer' : undefined}
-                      className="group flex flex-1 min-w-0 min-h-[64px] items-center gap-3 sm:gap-6 px-2 py-3 -ml-2 rounded-md transition-colors hover:bg-cyber-brand/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyber-brand"
+                      className="group flex min-h-[64px] min-w-0 flex-1 items-center gap-3 rounded-md px-2 py-3 -ml-2 transition-colors hover:bg-cyber-brand/5 sm:gap-6 lg:ml-0 lg:min-h-[9rem] lg:flex-col lg:items-start lg:justify-center lg:gap-2.5 lg:px-0 lg:hover:bg-transparent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyber-brand"
                     >
                       <Icon className="flex-shrink-0 text-cyber-brand" size={22} aria-hidden="true" />
                       {/* On phones the label column is dropped so the full email /
                           handle fits; the icon still identifies the channel and the
                           label stays in the accessible name via sr-only. */}
-                      <span className="hidden sm:block w-24 flex-shrink-0 font-mono text-sm text-cyber-accent">
+                      <span className="hidden w-24 flex-shrink-0 font-mono text-sm text-cyber-accent sm:block lg:w-auto">
                         {method.label}
                       </span>
                       <span className="sr-only sm:hidden">{method.label}: </span>
-                      <span className="flex-1 min-w-0 truncate text-[13px] min-[390px]:text-sm sm:text-lg text-white transition-colors group-hover:text-cyber-brand">
+                      <span className="min-w-0 flex-1 truncate text-[13px] text-white min-[390px]:text-sm sm:text-lg lg:w-full lg:flex-none lg:text-[length:clamp(0.86rem,1.12vw,1.5rem)] transition-colors group-hover:text-cyber-brand">
                         {method.value}
                       </span>
                       <ArrowUpRight
-                        className={`${isEmail ? 'hidden sm:block ' : ''}flex-shrink-0 text-cyber-accent transition-all group-hover:text-cyber-brand group-hover:translate-x-0.5 group-hover:-translate-y-0.5`}
+                        className={`${isEmail ? 'hidden sm:block ' : ''}flex-shrink-0 text-cyber-accent transition-all group-hover:text-cyber-brand group-hover:translate-x-0.5 group-hover:-translate-y-0.5 lg:hidden`}
                         size={18}
                         aria-hidden="true"
                       />

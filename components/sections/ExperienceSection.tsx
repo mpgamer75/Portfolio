@@ -90,26 +90,23 @@ function CurrentRoleCard({ job }: { job: Job }) {
 /** One stop of the flight: everything on the card, nothing folded. */
 function FlightCard({ job }: { job: Job }) {
   return (
-    <article className="cyber-card rounded-2xl p-8 shadow-[0_40px_120px_-30px_rgba(0,0,0,1)]">
-      <div className="flex items-start justify-between gap-6">
-        <div>
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-            <h3 className="text-2xl font-bold text-white">{job.title}</h3>
-            <TypeChip type={job.type} />
-          </div>
-          <p className="mt-1 font-mono text-base text-cyber-brand">{job.company}</p>
-        </div>
-        <div className="flex-shrink-0 space-y-1 text-right font-mono text-xs leading-5 text-cyber-accent">
-          <p>{job.period}</p>
-          <p>{job.location}</p>
-        </div>
+    <article className="cyber-card rounded-2xl p-[clamp(1.75rem,2.6vw,4rem)] shadow-[0_40px_120px_-30px_rgba(0,0,0,1)]">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <h3 className="text-[length:clamp(1.5rem,2vw,2.75rem)] font-bold leading-tight text-white">{job.title}</h3>
+        <TypeChip type={job.type} />
       </div>
-      {job.summary && <p className="mt-5 leading-relaxed text-cyber-secondary">{job.summary}</p>}
+      {/* Shown large beside the card; repeated here for whoever only hears it. */}
+      <p className="sr-only">
+        {job.company}, {job.location}, {job.period}
+      </p>
+      {job.summary && (
+        <p className="mt-5 text-[length:clamp(1rem,1.25vw,1.6rem)] leading-relaxed text-cyber-secondary">{job.summary}</p>
+      )}
       {job.highlights.length > 0 && (
-        <ul className="mt-5 space-y-2">
+        <ul className="mt-5 space-y-[0.7em] text-[length:clamp(0.92rem,1.08vw,1.45rem)]">
           {job.highlights.map((item) => (
-            <li key={item} className="flex text-[15px] leading-relaxed text-cyber-secondary">
-              <span aria-hidden="true" className="mr-2 text-cyber-brand2">
+            <li key={item} className="flex leading-relaxed text-cyber-secondary">
+              <span aria-hidden="true" className="mr-3 text-cyber-brand2">
                 ▹
               </span>
               {item}
@@ -125,6 +122,8 @@ const flightStops = jobs.map((job) => ({
   key: jobKey(job),
   label: job.company.replace('General Consulate of the Dominican Republic', 'DR Consulate').replace(' Platform', ''),
   year: job.current ? 'NOW' : (job.period.match(/\d{4}/)?.[0] ?? ''),
+  company: job.company,
+  detail: `${job.period} · ${job.location}`,
   content: <FlightCard job={job} />,
 }));
 
@@ -177,7 +176,7 @@ export default function ExperienceSection() {
 
   return (
     <section id="experience" className="relative py-16 sm:py-24 md:py-28">
-      <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div className="shell">
         <SectionHeading
           text="Professional Experience"
           effect="flip"

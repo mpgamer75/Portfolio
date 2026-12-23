@@ -14,11 +14,12 @@ const DECODE_MS = 1300;
  * Lays an encrypted version of the picture next to it over that picture: it is
  * characters when it first scrolls into view, deciphers in a sweep, and stays
  * clear. With a mouse, a lens shows the characters again around the pointer.
+ * `note` (base64) is a line of real text to hide among them.
  *
  * The picture underneath is a normal <img>, so without canvas, or under reduced
  * motion, it is simply there. Must share a positioned parent with the <img>.
  */
-export default function CipherVeil() {
+export default function CipherVeil({ note }: { note?: string }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const reduced = useReducedMotion();
 
@@ -71,6 +72,16 @@ export default function CipherVeil() {
           octx.fillStyle = `rgb(${Math.round(10 + light * 200)}, ${Math.round(78 + light * 177)}, ${Math.round(60 + light * 160)})`;
           octx.fillText(glyph, x * CELL_W, y * CELL_H);
         }
+      }
+      // A line that reads, among those that do not.
+      if (note) {
+        const text = atob(note);
+        const row = Math.floor(rows * 0.36);
+        const from = Math.max(1, Math.floor(cols * 0.16));
+        octx.fillStyle = '#050814';
+        octx.fillRect(from * CELL_W, row * CELL_H, text.length * CELL_W, CELL_H);
+        octx.fillStyle = '#d1fae5';
+        for (let i = 0; i < text.length; i++) octx.fillText(text[i], (from + i) * CELL_W, row * CELL_H);
       }
       veil = out;
       return true;
@@ -164,7 +175,7 @@ export default function CipherVeil() {
       host.removeEventListener('pointerleave', onLeave);
       ctx.clearRect(0, 0, w, h);
     };
-  }, [reduced]);
+  }, [reduced, note]);
 
   return <canvas ref={ref} aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full" />;
 }

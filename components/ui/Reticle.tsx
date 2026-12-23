@@ -50,8 +50,11 @@ export default function Reticle() {
       if (!raf && seen) raf = requestAnimationFrame(frame);
     };
     const pick = (el: Element | null) => {
-      const hidden = !el || !!el.closest('canvas, [data-lock="none"]');
-      const next = hidden ? null : el.closest(TARGETS);
+      // The nearest thing that has an opinion decides: a control locks, a
+      // canvas or a `data-lock="none"` area hides the reticle.
+      const near = el?.closest(`${TARGETS}, canvas`) ?? null;
+      const hidden = !el || !!near?.matches('canvas, [data-lock="none"]');
+      const next = hidden ? null : near;
       root.dataset.state = hidden ? 'hidden' : next ? 'locked' : 'idle';
       target = next;
     };

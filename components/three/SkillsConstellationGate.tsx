@@ -76,6 +76,8 @@ class ConstellationBoundary extends Component<BoundaryProps, { failed: boolean }
 }
 
 /**
+ * The stage fills the window (`.skills-host` in globals.css).
+ *
  * Gates the WebGL constellation: desktop + motion-OK + WebGL-capable only, and
  * only render-loops while the Skills section is in view. Whenever the scene is
  * NOT showing, the section renders the skill cards instead — the cards are the
@@ -145,7 +147,7 @@ export default function SkillsConstellationGate({ onModeChange }: SkillsConstell
   if (!enable3D) return null;
 
   return (
-    <div ref={hostRef} className="relative w-full h-[460px] sm:h-[560px] md:h-[660px] lg:h-[720px]">
+    <div ref={hostRef} className="skills-host relative w-full">
       {near && (
         <ConstellationBoundary onError={handleFail}>
           <SkillsConstellation active={inView} entered={entered} onFail={handleFail} />

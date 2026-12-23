@@ -1,256 +1,234 @@
 'use client';
 
-import { useMemo, useState } from 'react';
-import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
-import { useIsMobile } from '@/hooks/useIsMobile';
-
-const darkenColor = (hex: string, percent: number) => {
-  const stripped = hex.startsWith('#') ? hex.slice(1) : hex;
-  const expanded =
-    stripped.length === 3
-      ? stripped.split('').map((c) => c + c).join('')
-      : stripped;
-  // Fall back to the raw value if it isn't a 6-digit hex (e.g. a CSS var),
-  // so the folder back tab still gets a valid colour instead of "#NaN".
-  if (!/^[0-9a-fA-F]{6}$/.test(expanded)) return hex;
-  const num = parseInt(expanded, 16);
-  let r = (num >> 16) & 0xff;
-  let g = (num >> 8) & 0xff;
-  let b = num & 0xff;
-  r = Math.max(0, Math.min(255, Math.floor(r * (1 - percent))));
-  g = Math.max(0, Math.min(255, Math.floor(g * (1 - percent))));
-  b = Math.max(0, Math.min(255, Math.floor(b * (1 - percent))));
-  return (
-    '#' +
-    ((1 << 24) + (r << 16) + (g << 8) + b).toString(16).slice(1).toUpperCase()
-  );
-};
-
-const PAPER_COLORS = ['#E8F4FD', '#F0F9FF', '#FFFFFF', '#F5F5FF', '#FFF8F0'];
-const MAX_ITEMS = 5;
-
-const desktopOpenTransform = [
-  'translate(-155%, -120%) rotate(-22deg) scale(1.08)',
-  'translate(-58%, -140%) rotate(-9deg) scale(1.12)',
-  'translate(58%, -140%) rotate(9deg) scale(1.12)',
-  'translate(155%, -120%) rotate(22deg) scale(1.08)',
-  'translate(0%, -100%) rotate(0deg) scale(1.15)',
-];
-
-const mobileOpenTransform = [
-  'translate(-115%, -95%) rotate(-16deg) scale(1.05)',
-  'translate(-45%, -110%) rotate(-7deg) scale(1.08)',
-  'translate(45%, -110%) rotate(7deg) scale(1.08)',
-  'translate(115%, -95%) rotate(16deg) scale(1.05)',
-  'translate(0%, -85%) rotate(0deg) scale(1.1)',
-];
-
-const closedSizes = [
-  'w-[70%] h-[80%]',
-  'w-[80%] h-[70%]',
-  'w-[90%] h-[60%]',
-  'w-[80%] h-[50%]',
-  'w-[70%] h-[40%]',
-];
-
-const openSizes = [
-  'w-[70%] h-[80%]',
-  'w-[80%] h-[80%]',
-  'w-[90%] h-[80%]',
-  'w-[80%] h-[80%]',
-  'w-[70%] h-[80%]',
-];
+import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react';
+import { motion, useReducedMotion } from 'framer-motion';
+import { Star } from 'lucide-react';
+import type { Project } from '@/components/sections/projectsData';
+import { whoosh } from '@/lib/sound';
+import ProjectPreview from './ProjectPreview';
 
 interface FolderProps {
-  color?: string;
-  size?: number;
-  items?: React.ReactNode[];
-  className?: string;
+  projects: Project[];
+  onOpen: (project: Project) => void;
 }
 
-export default function Folder({
-  color = '#9CA3AF',
-  size = 1,
-  items = [],
-  className = '',
-}: FolderProps) {
-  const isMobile = useIsMobile();
+/** Folder size, px. */
+const FOLDER_W = 300;
+const FOLDER_H = 216;
+/** From this width the files fan out in one arc; below it they lie in two columns. */
+const ARC_FROM = 860;
+
+const RISE = { type: 'spring', stiffness: 170, damping: 21, mass: 0.9 } as const;
+const SPREAD = { type: 'spring', stiffness: 120, damping: 19, mass: 0.9 } as const;
+
+interface Place {
+  x: number;
+  y: number;
+  rotate: number;
+}
+
+/** Where every file goes once out, relative to the middle of the folder's mouth. */
+function layOut(width: number, count: number) {
+  if (width >= ARC_FROM) {
+    const w = Math.min(340, width / (count * 0.84));
+    const h = w * 1.12;
+    const step = count > 1 ? (width - w - 24) / (count - 1) : 0;
+    const places: Place[] = Array.from({ length: count }, (_, i) => {
+      const t = count > 1 ? (i / (count - 1)) * 2 - 1 : 0; // -1 .. 1
+      return { x: (i - (count - 1) / 2) * step, y: -h * 0.62 - 46 - (1 - t * t) * h * 0.3, rotate: t * 11 };
+    });
+    // Room for the middle of the arc, its highest point.
+    return { w, h, places, height: FOLDER_H + h * 1.42 + 60 };
+  }
+  const gap = 12;
+  const w = (width - gap) / 2;
+  const h = w * 1.18;
+  const rows = Math.ceil(count / 2);
+  const places: Place[] = Array.from({ length: count }, (_, i) => ({
+    x: (i % 2 ? 1 : -1) * ((w + gap) / 2),
+    y: -(rows - Math.floor(i / 2) - 0.5) * (h + gap) - 14,
+    rotate: (i % 2 ? 1 : -1) * 1.2,
+  }));
+  return { w, h, places, height: FOLDER_H + rows * (h + gap) + 34 };
+}
+
+/**
+ * The projects as files in a folder. It leans after the pointer and lets its
+ * papers peek out; opened, the front falls towards the visitor and the files
+ * shoot out of it and settle across the page, where each can be thrown about
+ * (it comes back) or opened.
+ */
+export default function Folder({ projects, onOpen }: FolderProps) {
   const reduced = useReducedMotion();
+  const rootRef = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(0);
   const [open, setOpen] = useState(false);
-  // Paper contents mount on the first open. Closed papers sit fully behind the
-  // cover (and the shortest are only 40% tall), so rendering next/image `fill`
-  // previews inside them upfront produced zero-height image warnings and
-  // fetched screenshots nobody could see yet.
-  const [everOpened, setEverOpened] = useState(false);
+  const [peek, setPeek] = useState(false);
+  // The previews are fetched the first time the folder is touched.
+  const [filled, setFilled] = useState(false);
 
-  const papers = useMemo(() => {
-    const padded: Array<React.ReactNode | null> = items.slice(0, MAX_ITEMS);
-    while (padded.length < MAX_ITEMS) padded.push(null);
-    return padded;
-  }, [items]);
+  useEffect(() => {
+    const el = rootRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
-  const folderBackColor = useMemo(() => darkenColor(color, 0.08), [color]);
-  const transforms = isMobile ? mobileOpenTransform : desktopOpenTransform;
+  const count = projects.length;
+  const { w, h, places, height } = layOut(width || 1200, count);
+  // In the folder a file is this small, and stands on the pocket's floor with
+  // its top edge showing.
+  const inside = (FOLDER_W * 0.74) / w;
+  const floor = FOLDER_H * 0.48 - 12 - (h * inside) / 2;
+  const closedHeight = FOLDER_H + 130;
 
-  // Stable transition refs: a useIsMobile flip (or any parent re-render) must
-  // not hand framer-motion a fresh object and re-target an in-flight fan-out.
-  // Desktop spring is near-critically-damped (settles in fewer frames, no
-  // overshoot) instead of the previous bouncy 320/28/0.65.
-  const desktopSpring = useMemo(
-    () => ({ type: 'spring' as const, stiffness: 210, damping: 30, mass: 0.7 }),
-    [],
-  );
-  const mobileTween = useMemo(
-    () => ({
-      type: 'tween' as const,
-      duration: 0.32,
-      ease: [0.22, 1, 0.36, 1] as [number, number, number, number],
-    }),
-    [],
-  );
-  const instant = useMemo(() => ({ duration: 0 }), []);
+  /** The files take more room than the folder did: bring all of them on screen. */
+  const reveal = () => {
+    const el = rootRef.current;
+    if (!el) return;
+    const spare = window.innerHeight - height;
+    const top = el.getBoundingClientRect().top + window.scrollY - Math.max(96, spare / 2 + 24);
+    window.scrollTo({ top, behavior: reduced ? 'instant' : 'smooth' });
+  };
 
-  const transition = reduced ? instant : isMobile ? mobileTween : desktopSpring;
-
-  const staggerStep = isMobile ? 0.025 : 0.035;
-
-  const handleToggle = () => {
-    setEverOpened(true);
-    setOpen((prev) => !prev);
+  const lean = (event: PointerEvent<HTMLButtonElement>) => {
+    if (reduced || event.pointerType !== 'mouse') return;
+    const el = event.currentTarget;
+    const r = el.getBoundingClientRect();
+    el.style.setProperty('--ry', `${(((event.clientX - r.left) / r.width - 0.5) * 26).toFixed(1)}deg`);
+    el.style.setProperty('--rx', `${((0.5 - (event.clientY - r.top) / r.height) * 14).toFixed(1)}deg`);
   };
 
   return (
-    <div style={{ transform: `scale(${size})` }} className={className}>
-      <div
-        className="relative cursor-pointer select-none group focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyber-brand"
-        role="button"
-        aria-label={open ? 'Close folder' : 'Open folder to view projects'}
-        aria-expanded={open}
-        tabIndex={0}
-        onClick={handleToggle}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' || e.key === ' ') {
-            e.preventDefault();
-            handleToggle();
-          }
-        }}
-      >
-        {/* Soft halo when open — static gradient, no per-frame work. */}
-        <AnimatePresence>
-          {open && !reduced && (
-            <motion.div
-              key="halo"
-              initial={{ opacity: 0, scale: 0.6 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.6 }}
-              transition={{ duration: 0.45 }}
-              aria-hidden="true"
-              className={`pointer-events-none absolute left-1/2 top-1/2 h-[260px] w-[260px] -translate-x-1/2 -translate-y-1/2 rounded-full ${isMobile ? 'blur-lg' : 'blur-xl'}`}
-              style={{
-                background:
-                  'radial-gradient(closest-side, rgba(52,211,153,0.28), rgba(16,185,129,0) 70%)',
-              }}
-            />
-          )}
-        </AnimatePresence>
+    <div
+      ref={rootRef}
+      className="folder"
+      data-open={open || undefined}
+      data-peek={peek || undefined}
+      style={{ height: open ? height : closedHeight } as CSSProperties}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape' && open) {
+          setOpen(false);
+          rootRef.current?.querySelector<HTMLElement>('.folder-hit')?.focus();
+        }
+      }}
+    >
+      <div className="folder-seat" style={{ width: FOLDER_W, height: FOLDER_H }}>
+        <span aria-hidden="true" className="folder-back" />
+        <span aria-hidden="true" className="folder-beam" />
 
-        <motion.div
-          animate={{ y: open ? -8 : 0 }}
-          whileHover={!open && !isMobile && !reduced ? { y: -8, scale: 1.05 } : undefined}
-          transition={transition}
-          className="relative w-[100px] h-[80px] rounded-tl-0 rounded-tr-[10px] rounded-br-[10px] rounded-bl-[10px]"
-          style={{
-            backgroundColor: folderBackColor,
-            filter: isMobile
-              ? 'drop-shadow(0 4px 12px rgba(0,0,0,0.6)) drop-shadow(0 8px 24px rgba(0,0,0,0.4))'
-              : 'drop-shadow(0 2px 8px rgba(0,0,0,0.3))',
-          }}
-        >
-          <span
-            className="absolute z-0 bottom-[98%] left-0 w-[30px] h-[10px] rounded-tl-[5px] rounded-tr-[5px]"
-            style={{ backgroundColor: folderBackColor }}
-          />
-
-          {papers.map((item, i) => {
-            const sizeClass = open ? openSizes[i] : closedSizes[i];
-            const closedTransform = 'translateX(-50%) translateY(10%)';
-            const openTransform = transforms[i];
-
+        <ul className="contents" aria-label="Projects in the folder">
+          {projects.map((project, i) => {
+            const mid = i - (count - 1) / 2;
+            const at = places[i];
+            const closed = {
+              x: peek ? mid * 16 : 0,
+              y: floor - (peek ? 40 - Math.abs(mid) * 5 : 0),
+              rotate: peek ? mid * 3.2 : 0,
+              scale: inside,
+            };
             return (
-              <motion.div
-                key={i}
-                // Closed papers sit behind the cover: keep their project
-                // buttons out of the tab order and the accessibility tree.
+              <motion.li
+                key={project.title}
+                className="folder-file"
+                style={{ width: w, height: h, marginLeft: -w / 2, marginTop: -h / 2, zIndex: 10 + i }}
+                // In the folder its controls are out of reach, for everyone.
                 inert={!open}
-                animate={{
-                  transform: open ? openTransform : closedTransform,
-                }}
-                transition={{
-                  ...transition,
-                  delay: open && !reduced ? i * staggerStep : 0,
-                }}
-                whileHover={
-                  open && !reduced && !isMobile
-                    ? { scale: 1.18, zIndex: 30 }
-                    : undefined
+                initial={false}
+                animate={open ? { ...at, scale: 1 } : closed}
+                whileHover={open && !reduced ? { zIndex: 60, transition: { duration: 0 } } : undefined}
+                transition={
+                  reduced
+                    ? { duration: 0 }
+                    : open
+                      ? {
+                          // Up and out first, then across.
+                          y: { ...RISE, delay: i * 0.045 },
+                          scale: { ...RISE, delay: i * 0.045 },
+                          x: { ...SPREAD, delay: 0.1 + i * 0.045 },
+                          rotate: { ...SPREAD, delay: 0.1 + i * 0.045 },
+                        }
+                      : peek
+                        ? { type: 'spring', stiffness: 260, damping: 20 }
+                        : {
+                            // Home in reverse: across, then down into the pocket.
+                            x: { ...SPREAD, stiffness: 190, damping: 25, delay: (count - 1 - i) * 0.025 },
+                            rotate: { ...SPREAD, stiffness: 190, damping: 25, delay: (count - 1 - i) * 0.025 },
+                            y: { ...RISE, damping: 26, delay: 0.12 + (count - 1 - i) * 0.025 },
+                            scale: { ...RISE, damping: 26, delay: 0.12 + (count - 1 - i) * 0.025 },
+                          }
                 }
-                className={`absolute bottom-[10%] left-1/2 ${sizeClass} ${
-                  open ? 'ring-1 ring-white/40' : ''
-                }`}
-                style={{
-                  zIndex: 20 + i,
-                  backgroundColor: PAPER_COLORS[i] ?? PAPER_COLORS[2],
-                  borderRadius: '10px',
-                  willChange: open ? 'transform' : 'auto',
-                  boxShadow: open
-                    ? '0 12px 32px rgba(0,0,0,0.55), 0 0 0 1px rgba(255,255,255,0.15)'
-                    : 'none',
-                }}
               >
-                {everOpened ? item : null}
-              </motion.div>
+                <motion.button
+                  type="button"
+                  className="folder-card group"
+                  aria-label={`Open ${project.title} details`}
+                  drag={open && !reduced}
+                  dragSnapToOrigin
+                  dragElastic={0.6}
+                  dragTransition={{ bounceStiffness: 260, bounceDamping: 17 }}
+                  whileHover={reduced ? undefined : { y: -14, rotate: -at.rotate, scale: 1.05 }}
+                  whileDrag={{ scale: 1.08, cursor: 'grabbing' }}
+                  transition={{ type: 'spring', stiffness: 320, damping: 24 }}
+                  onTap={() => onOpen(project)}
+                  // Enter and Space arrive as a click with no pointer behind it.
+                  onClick={(e) => {
+                    if (e.detail === 0) onOpen(project);
+                  }}
+                >
+                  <span className="relative block min-h-0 flex-1 overflow-hidden rounded-[7px] bg-cyber-darker">
+                    {filled && <ProjectPreview project={project} />}
+                    {project.featured && (
+                      <span className="absolute left-2 top-2 rounded bg-cyber-brand p-1 text-cyber-darker" title="Featured">
+                        <Star size={12} strokeWidth={3} aria-hidden="true" />
+                      </span>
+                    )}
+                  </span>
+                  <span className="block px-1 pb-1 pt-2.5 text-left">
+                    <span className="block text-[13px] font-bold leading-tight text-white sm:text-base">{project.title}</span>
+                    <span className="mt-1 block truncate font-mono text-[11px] text-cyber-brand sm:text-xs">
+                      {project.tech.slice(0, 3).join(' · ')}
+                    </span>
+                  </span>
+                </motion.button>
+              </motion.li>
             );
           })}
+        </ul>
 
-          {/* Folder cover — left flap */}
-          <motion.div
-            animate={{
-              transform: open
-                ? 'skew(15deg) scaleY(0.6)'
-                : 'skew(0deg) scaleY(1)',
-            }}
-            whileHover={
-              !open && !reduced && !isMobile
-                ? { transform: 'skew(15deg) scaleY(0.6)' }
-                : undefined
-            }
-            transition={transition}
-            className="absolute z-30 w-full h-full origin-bottom"
-            style={{
-              backgroundColor: color,
-              borderRadius: '5px 10px 10px 10px',
-            }}
-          />
-          {/* Folder cover — right flap */}
-          <motion.div
-            animate={{
-              transform: open
-                ? 'skew(-15deg) scaleY(0.6)'
-                : 'skew(0deg) scaleY(1)',
-            }}
-            whileHover={
-              !open && !reduced && !isMobile
-                ? { transform: 'skew(-15deg) scaleY(0.6)' }
-                : undefined
-            }
-            transition={transition}
-            className="absolute z-30 w-full h-full origin-bottom"
-            style={{
-              backgroundColor: color,
-              borderRadius: '5px 10px 10px 10px',
-            }}
-          />
-        </motion.div>
+        <button
+          type="button"
+          className="folder-hit"
+          aria-expanded={open}
+          aria-label={open ? 'Put the projects back in the folder' : `Open the folder: ${count} projects`}
+          onPointerEnter={(e) => {
+            setFilled(true);
+            if (e.pointerType === 'mouse' && !reduced) setPeek(true);
+          }}
+          onPointerMove={lean}
+          onPointerLeave={(e) => {
+            setPeek(false);
+            e.currentTarget.style.removeProperty('--rx');
+            e.currentTarget.style.removeProperty('--ry');
+          }}
+          onFocus={() => setFilled(true)}
+          onClick={() => {
+            setFilled(true);
+            setPeek(false);
+            whoosh(!open);
+            setOpen(!open);
+            if (!open) reveal();
+          }}
+        >
+          <span className="folder-front">
+            <span className="font-display text-xl font-bold">~/projects</span>
+            <span className="mt-auto flex w-full items-end justify-between font-mono text-xs font-semibold">
+              <span>{count} files</span>
+              <span>{open ? 'close' : 'open'}</span>
+            </span>
+          </span>
+        </button>
       </div>
     </div>
   );

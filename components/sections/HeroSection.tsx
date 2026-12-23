@@ -27,19 +27,19 @@ export default function HeroSection() {
   return (
     <section
       id="home"
-      className="relative min-h-screen min-h-[100svh] flex items-center overflow-hidden px-4 sm:px-6 lg:px-8 pt-24 pb-40 lg:pb-16"
+      className="relative flex min-h-screen min-h-[100svh] items-center overflow-hidden pb-40 pt-24 lg:pb-16"
     >
       <div aria-hidden="true" className="absolute inset-0 hero-grid" />
       {/* Where the backdrop forms the star: beside the text on desktop, rising
           from the bottom edge on narrower screens (see StarBackdrop). */}
       <StarButton
         place="home"
-        className="absolute left-1/2 top-[calc(100%-7.5rem)] h-[115vw] w-[115vw] -translate-x-1/2 max-lg:[&_.star-hint]:top-10 sm:h-[90vw] sm:w-[90vw] lg:left-auto lg:right-[7vw] lg:top-1/2 lg:h-[min(56vh,31vw)] lg:w-[min(56vh,31vw)] lg:-translate-y-1/2 lg:translate-x-0"
+        className="absolute left-1/2 top-[calc(100%-7.5rem)] h-[115vw] w-[115vw] -translate-x-1/2 max-lg:[&_.star-hint]:top-10 sm:h-[90vw] sm:w-[90vw] lg:left-auto lg:right-[calc(var(--gutter)*0.9)] lg:top-[49%] lg:h-[min(70vh,36vw)] lg:w-[min(70vh,36vw)] lg:-translate-y-1/2 lg:translate-x-0"
       />
 
-      <div className="pointer-events-none relative z-10 max-w-7xl mx-auto w-full xl:px-8">
-        <div className="pointer-events-auto max-w-3xl text-center lg:max-w-[54%] lg:text-left max-lg:mx-auto">
-          <p data-shock className="font-mono text-[11px] min-[430px]:text-xs sm:text-sm text-cyber-accent mb-3 sm:mb-4">
+      <div className="shell pointer-events-none relative z-10">
+        <div className="pointer-events-auto w-fit max-w-3xl text-center max-lg:mx-auto lg:max-w-[59vw] lg:text-left">
+          <p data-shock className="font-mono text-[11px] min-[430px]:text-xs sm:text-sm xl:text-base 2xl:text-lg text-cyber-accent mb-3 sm:mb-5">
             <span
               aria-hidden="true"
               className="inline-block h-2 w-2 rounded-full bg-cyber-brand mr-2.5 align-middle"
@@ -51,14 +51,14 @@ export default function HeroSection() {
 
           {/* 2rem below 360px: "Lantigua Jorge" in mono at text-4xl is ~302px,
               wider than a 320px viewport's 288px content box. */}
-          <h1 className="text-[2rem] min-[360px]:text-4xl sm:text-6xl md:text-7xl lg:text-6xl xl:text-7xl font-bold leading-[0.98] mb-4 sm:mb-6">
+          <h1 className="text-[2rem] min-[360px]:text-4xl sm:text-6xl md:text-7xl lg:text-[length:min(6.35vw,15vh)] font-bold leading-[0.96] mb-4 sm:mb-7">
             <HeroName />
           </h1>
 
           <motion.div
             {...rise(0)}
             data-shock
-            className="text-sm min-[360px]:text-base sm:text-2xl md:text-3xl font-semibold text-cyber-secondary mb-5 sm:mb-7 min-h-[1.5em] whitespace-nowrap flex items-center justify-center lg:justify-start"
+            className="text-sm min-[360px]:text-base sm:text-2xl md:text-3xl lg:text-[length:min(2.1vw,4.6vh)] font-semibold text-cyber-secondary mb-5 sm:mb-7 min-h-[1.5em] whitespace-nowrap flex items-center justify-center lg:justify-start"
           >
             <span aria-hidden="true" className="text-cyber-brand2 font-mono mr-2">
               &gt;
@@ -74,7 +74,7 @@ export default function HeroSection() {
           <motion.p
             {...rise(1)}
             data-shock
-            className="text-base sm:text-lg text-cyber-accent max-w-2xl mx-auto lg:mx-0 mb-8 sm:mb-10 leading-relaxed"
+            className="text-base sm:text-lg lg:text-[length:clamp(1.05rem,1.25vw,1.7rem)] text-cyber-accent max-w-[38em] mx-auto lg:mx-0 lg:max-w-[min(38em,51vw)] mb-8 leading-relaxed sm:mb-10 sm:leading-relaxed lg:leading-[1.55]"
           >
             I build offensive-security tooling and SOC automation — from Red Team
             scanners and crypto utilities to enterprise vulnerability management

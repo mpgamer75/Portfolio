@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 600" width="600" height="600">
+  <path d="M300 14 552 158v284L300 586 48 442V158z" fill="#34d399"/>
+  <path d="M300 48 522 175v250L300 552 78 425V175z" fill="#07122a"/>
+  <path d="M300 150c34 26 72 38 112 40v98c0 74-46 128-112 160-66-32-112-86-112-160v-98c40-2 78-14 112-40z" fill="none" stroke="#34d399" stroke-width="16" stroke-linejoin="round"/>
+  <path d="m246 292 40 40 72-78" fill="none" stroke="#ecfdf5" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/>
+  <g fill="#ecfdf5" font-family="ui-monospace,Menlo,Consolas,monospace" font-weight="700" text-anchor="middle"><text x="300" y="506" font-size="42" letter-spacing="6">VMDR</text></g>
+</svg>

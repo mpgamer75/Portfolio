@@ -7,7 +7,7 @@ interface SectionHeadingProps {
   /** How the title arrives. Each section uses a different one. */
   effect?: 'decrypt' | 'rise' | 'flip';
   align?: 'left' | 'center';
-  /** `xl` is for the two sections that are a show of their own (Skills, Projects). */
+  /** `xl` is for the sections that are a show of their own. */
   size?: 'lg' | 'xl';
   /** DecryptedText tick in ms (default 50). Use ~35 for long titles. */
   speed?: number;
@@ -25,7 +25,9 @@ export default function SectionHeading({
   className = 'mb-6 sm:mb-8',
 }: SectionHeadingProps) {
   const scale =
-    size === 'xl' ? 'text-5xl sm:text-7xl lg:text-8xl' : 'text-3xl sm:text-5xl md:text-6xl';
+    size === 'xl'
+      ? 'text-[length:var(--title)] leading-[0.98]'
+      : 'text-[length:calc(var(--title)*0.68)] leading-[1.02]';
   return (
     <div className={`${align === 'center' ? 'text-center' : 'text-left'} ${className}`}>
       <h2 className={`${scale} font-bold text-cyber-primary`}>
