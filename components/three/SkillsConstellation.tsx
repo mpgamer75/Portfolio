@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { AnimatePresence } from 'framer-motion';
-import { Minus, Pause, Play, Plus, Rocket, Sun } from 'lucide-react';
+import { Gamepad2, Minus, Pause, Play, Plus, Rocket, Route, Sun } from 'lucide-react';
 import * as THREE from 'three';
 import {
   CLUSTERS,
@@ -73,12 +73,15 @@ import {
   setShipCurve,
 } from './lineLayer';
 import {
+  DUST_LINES,
   NEBULA_MESH,
   STAR_DRIFT,
+  STAR_LOOK,
   STAR_POINTS,
   disposeNebulaTexture,
   loadNebula,
   setFarStars,
+  updateDust,
   updateNebula,
 } from './starLayer';
 import {
@@ -111,10 +114,14 @@ import {
 } from './orbitalMechanics';
 import { getSkillMeta } from './skillsMeta';
 import ClusterGlyph from './ClusterGlyph';
+import PilotHud from './PilotHud';
+import SkillSearch, { type SearchEntry } from './SkillSearch';
+import { PILOT, drawHud, flyTo, releaseControls, scanTarget, startPilot, stepPilot, stopPilot, type Bodies } from './pilot';
 import { projects } from '@/components/sections/projectsData';
 import { useProjectModal } from '@/components/ui/ProjectModalProvider';
 import SkillDetailCard, { setLiveReadout, type SkillCardData } from '@/components/ui/SkillDetailCard';
 import { socialLinks } from '@/lib/links';
+import { SKILLS_COMMAND, takeSkillsCommand } from '@/lib/site';
 
 /*
  * Client-only (the gate imports it with `ssr:false`), so module-scope `document`
@@ -123,8 +130,9 @@ import { socialLinks } from '@/lib/links';
  * them, which keeps render pure and avoids tripping react-hooks/immutability
  * (the rule forbids mutating hook-returned values or props, not module scope).
  *
- * The scene is thirteen draw calls, all hand-written shaders:
- *   starLayer  — nebula plate + seeded parallax starfield (2 draws)
+ * The scene is fourteen draw calls, all hand-written shaders:
+ *   starLayer  — nebula plate + seeded parallax starfield (2 draws), and the
+ *                dust that streaks past a moving camera (1)
  *   lineLayer  — instanced ribbons: orbits, lanes, moon trails, ship wakes (1 draw)
  *   bodyLayer  — domain glows (1), the star and the four planets (5, back to
  *                front), and the moons and the craft behind / in front of them (4)
@@ -149,6 +157,49 @@ import { socialLinks } from '@/lib/links';
  */
 const STAR_PICK = NODE_COUNT + SHIP_COUNT;
 const PICK_COUNT = STAR_PICK + 1;
+
+/**
+ * What a pilot can fly to: every pickable, then the orbital station (which has
+ * no label and no card: it is there to be found).
+ */
+const STATION_BODY = PICK_COUNT;
+const STATION_INDEX = SATELLITES.findIndex((sat) => sat.station);
+const BODY_COUNT = PICK_COUNT + 1;
+const BODIES: Bodies = {
+  count: BODY_COUNT,
+  world: new Float32Array(BODY_COUNT * 3),
+  radius: new Float32Array(BODY_COUNT),
+  solid: new Uint8Array(BODY_COUNT),
+};
+for (let i = 0; i < NODE_COUNT; i++) {
+  BODIES.radius[i] = NODE_RADIUS[i];
+  BODIES.solid[i] = IS_HUB[i];
+}
+SHIPS.forEach((ship, s) => {
+  BODIES.radius[NODE_COUNT + s] = ship.size;
+});
+BODIES.radius[STAR_PICK] = SUN_RADIUS;
+BODIES.solid[STAR_PICK] = 1;
+BODIES.radius[STATION_BODY] = 0.2;
+const STATION_POS = [0, 0, 0];
+const STATION_SCREEN = { x: 0, y: 0, r: 0, on: false };
+const bodyName = (i: number) =>
+  i === STATION_BODY
+    ? 'Unregistered station'
+    : i === STAR_PICK
+      ? 'Charles Lantigua Jorge'
+      : i >= NODE_COUNT
+        ? SHIPS[i - NODE_COUNT].label
+        : NODES[i].label;
+/** The cockpit lens, against the overview's long one. */
+const PILOT_FOV = 58;
+/** The planet a pilot is near enough to for its moons to be named, or -1. */
+const NEAR = { cluster: -1 };
+const NEAR_RANGE = 7.5;
+/** The camera last frame, to tell how fast it travels. */
+const TRAVEL = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, seen: false };
+const MAP_COLORS = CLUSTERS.map((c) => c.color);
+const MAP_ORBITS = CLUSTERS.map((c) => PLANET_PHYSICS[c.planet].orbitScene);
 
 const restIntensity = (i: number) => (IS_HUB[i] ? 0.95 : 0.6);
 /** Eased per-node glow and selection (0 none · 0.6 hovered · 1 pinned), fed to the body layer. */
@@ -487,12 +538,14 @@ const STAGE_PAD = 6;
 /** Height (CSS px) of the strip at the bottom of the stage that the legend occupies. */
 const LEGEND_BAND = 58;
 /** Height (CSS px) of the strip at the top of the stage where the scene fades into the page. */
-const TOP_BAND = 34;
+const TOP_BAND = 78;
 
 /** Writes a label's opacity / hit-testing / transform, skipping anything unchanged. */
 function writeLabel(i: number, opacity: number, interactive: boolean, mode: number, x: number, y: number) {
   const el = LABEL_ELS[i];
   if (!el) return;
+  // The cockpit's sights name what they are on.
+  if (PILOT.on && i === PILOT.target) opacity = 0;
   const q = Math.round(opacity * 100);
   if (q !== LBL_Q[i]) {
     // Promote to its own layer only while it is actually on screen.
@@ -535,6 +588,8 @@ const ECLIPTIC_TILT = 0.35;
  * lower on screen) needs more room than the far half.
  */
 const HOME_DROP = 2.3;
+/** How far right of the middle the overview sits, as a share of the half-width. */
+const HOME_ASIDE = 0.13;
 
 /** Stage C4 switch: domain glows + backdrop (extra instances of the body draw). */
 const ATMOS_ENABLED = true;
@@ -761,6 +816,13 @@ function resetSceneState() {
   SPIN_VEL.fill(0);
   SIM.warp = 1;
   SIM.eased = 1;
+  stopPilot();
+  PILOT.k = 0;
+  PILOT.yaw = 0;
+  PILOT.pitch = 0;
+  PILOT.roll = 0;
+  NEAR.cluster = -1;
+  TRAVEL.seen = false;
 }
 
 type Sel =
@@ -780,6 +842,33 @@ function zoomMaxFor(pin: Pin | null): number {
   if (pin.kind === 'node' && !IS_HUB[pin.i]) return ZOOM_DIST_MOON / CLOSE_MOON;
   const c = pin.kind === 'cluster' ? pin.i : CLUSTER_OF[pin.i];
   return ZOOM_DIST_SYSTEM / (CLUSTERS[c].radius * CLOSE_PLANET);
+}
+
+/** Seconds the guided tour spends at each stop. */
+const TOUR_SECONDS = 6;
+/** What the derelict station broadcasts. */
+const STATION_LOG = atob('Q0x7bm90X2V2ZXJ5X21vb25faXNfYV9tb29ufQ==');
+
+/** Everything the search box (and the console) can fly to. */
+const SEARCH: (SearchEntry & { body: number })[] = [
+  ...NODES.map((node, i) => ({
+    label: node.label,
+    group: node.isHub ? 'Domain' : CLUSTERS[node.cluster].title,
+    color: CLUSTERS[node.cluster].color,
+    body: i,
+  })),
+  ...SHIPS.map((ship, s) => ({ label: ship.label, group: 'Shipped project', color: '#34D399', body: NODE_COUNT + s })),
+  { label: 'Charles Lantigua Jorge', group: 'Profile', color: '#ECFDF5', body: STAR_PICK },
+];
+const plain = (text: string) => text.toLowerCase().replace(/[^a-z0-9#+]/g, '');
+function findEntry(name: string) {
+  const want = plain(name);
+  if (!want) return undefined;
+  return (
+    SEARCH.find((entry) => plain(entry.label) === want) ??
+    SEARCH.find((entry) => plain(entry.label).startsWith(want)) ??
+    SEARCH.find((entry) => plain(entry.label).includes(want))
+  );
 }
 
 const CRAFT_CLASS = ['Courier', 'Freighter', 'Explorer'];
@@ -961,6 +1050,11 @@ interface SceneProps {
   onShown: () => void;
   /** Unrecoverable GPU failure (context lost and not restored) → cards. */
   onFail: () => void;
+  /** Pilot: a scan finished, and the planet the ship is near changed (-1 = none). */
+  onScanned: (body: number) => void;
+  onNear: (cluster: number) => void;
+  /** Bodies scanned so far (for the map). */
+  scanned: ReadonlySet<number>;
 }
 
 function Scene({
@@ -982,6 +1076,9 @@ function Scene({
   onDprCap,
   onShown,
   onFail,
+  onScanned,
+  onNear,
+  scanned,
 }: SceneProps) {
   const gl = useThree((s) => s.gl);
   const scene = useThree((s) => s.scene);
@@ -1047,7 +1144,7 @@ function Scene({
       window.clearTimeout(timer);
       // Release this renderer's GPU caches for the shared module-scope objects;
       // they re-upload on next use, so a later remount starts clean.
-      for (const obj of [NEBULA_MESH, STAR_POINTS, LINE_MESH, ...BODY_MESHES]) {
+      for (const obj of [NEBULA_MESH, STAR_POINTS, DUST_LINES, LINE_MESH, ...BODY_MESHES]) {
         obj.geometry.dispose();
         (obj.material as THREE.Material).dispose();
       }
@@ -1143,7 +1240,9 @@ function Scene({
 
     // ── Orbit: drag inertia + a gentle idle sway round the star ──
     ORBIT.idle += dt;
-    const autoBlend = pinned ? 0 : clamp01((ORBIT.idle - 1.5) / 1.5);
+    const flying = PILOT.on;
+    const still = pinned || flying;
+    const autoBlend = still ? 0 : clamp01((ORBIT.idle - 1.5) / 1.5);
     SWAY.t += dt * autoBlend;
     SWAY.v = SWAY_AMP * Math.sin(SWAY.t * SWAY_RATE);
     if (!ORBIT.dragging) {
@@ -1168,8 +1267,8 @@ function Scene({
     let tiltX = 0;
     let tiltY = 0;
     if (parallax.current) {
-      const tx = ECLIPTIC_TILT + (pinned ? 0 : -state.pointer.y * 0.08) + ORBIT.pitch;
-      const ty = pinned ? 0 : state.pointer.x * 0.1;
+      const tx = ECLIPTIC_TILT + (still ? 0 : -state.pointer.y * 0.08) + ORBIT.pitch;
+      const ty = still ? 0 : state.pointer.x * 0.1;
       const k = 1 - Math.exp(-dt * (pinned || ORBIT.dragging ? 8 : 2.5));
       parallax.current.rotation.x += (tx - parallax.current.rotation.x) * k;
       parallax.current.rotation.y += (ty - parallax.current.rotation.y) * k;
@@ -1282,6 +1381,9 @@ function Scene({
       const sn = Math.sin(ang);
       const r = sat.radius;
       const dir = sat.speed < 0 ? -1 : 1;
+      if (s === STATION_INDEX) {
+        for (let k = 0; k < 3; k++) STATION_POS[k] = c.center[k] + (sat.u[k] * cs + sat.v[k] * sn) * r;
+      }
       setSmallPosition(
         SAT_BASE + s,
         c.center[0] + (sat.u[0] * cs + sat.v[0] * sn) * r,
@@ -1486,21 +1588,62 @@ function Scene({
     // ── Camera: frame the pinned target in the left-centre third (the detail
     // card docks on the right); otherwise return home. The visitor's zoom
     // multiplies how close it sits in both cases ──
-    const cam = state.camera;
+    const cam = state.camera as THREE.PerspectiveCamera;
     const aspect = size.width / size.height;
     const zoom = ZOOM.target;
     ZOOM.kick = Math.max(0, ZOOM.kick - dt);
     CLOSE.k = pinned && ZOOM.max > 1.01 ? clamp01((zoom - 1) / (ZOOM.max - 1)) : 0;
     // The outer orbit has to fit across the stage, and (the more the system is
     // tipped up towards a plan view, the taller it stands) down it as well.
+    // Wide stages leave the left edge to the title and the controls: the
+    // system stands a little right of the middle, and back enough to fit.
+    const aside = aspect > 1.25 ? HOME_ASIDE : 0;
     const homeZ = Math.max(
       HOME_Z,
-      (HALF_SPAN_X * FOCAL_F) / aspect,
+      (HALF_SPAN_X * FOCAL_F) / (aspect * (1 - aside)),
       HALF_SPAN_X * Math.sin(Math.min(Math.abs(tiltX), Math.PI / 2)) * FOCAL_F * SPAN_FIT,
     );
     let fogShift = homeZ / zoom - HOME_Z;
-    const framing = zoomTarget !== null || chaseShip !== null || starPinned;
-    if (framing && spin.current) {
+    // How far the camera was carried along with what it frames: not travel.
+    let carryX = 0;
+    let carryY = 0;
+    let carryZ = 0;
+    const framing = !flying && (zoomTarget !== null || chaseShip !== null || starPinned);
+    if (flying && spin.current) {
+      // ── Pilot: the camera is the ship ──
+      FOLLOW.key = -2;
+      spin.current.updateWorldMatrix(true, false);
+      const toWorld = (i: number, x: number, y: number, z: number) => {
+        PROJ_VEC.set(x, y, z).applyMatrix4(spin.current!.matrixWorld);
+        BODIES.world[i * 3] = PROJ_VEC.x;
+        BODIES.world[i * 3 + 1] = PROJ_VEC.y;
+        BODIES.world[i * 3 + 2] = PROJ_VEC.z;
+      };
+      for (let i = 0; i < NODE_COUNT; i++) toWorld(i, NODE_POSITIONS[i * 3], NODE_POSITIONS[i * 3 + 1], NODE_POSITIONS[i * 3 + 2]);
+      for (let s = 0; s < SHIP_COUNT; s++) toWorld(NODE_COUNT + s, SHIP_POS[s * 3], SHIP_POS[s * 3 + 1], SHIP_POS[s * 3 + 2]);
+      toWorld(STAR_PICK, 0, 0, 0);
+      toWorld(STATION_BODY, STATION_POS[0], STATION_POS[1], STATION_POS[2]);
+      stepPilot(dt, BODIES, { onScanned });
+      cam.position.set(PILOT.x, PILOT.y, PILOT.z);
+      CAM_VEL.set(0, 0, 0);
+      fogShift = -7;
+      // Near a planet, its moons are named and its neighbours step back.
+      let near = -1;
+      let nearest = NEAR_RANGE;
+      for (let c = 0; c < CLUSTER_COUNT; c++) {
+        const h = CLUSTER_HUB[c] * 3;
+        const d = Math.hypot(BODIES.world[h] - PILOT.x, BODIES.world[h + 1] - PILOT.y, BODIES.world[h + 2] - PILOT.z);
+        // A planet already near has to be clearly left before it is dropped.
+        if (d < nearest * (NEAR.cluster === c ? 1.15 : 1)) {
+          near = c;
+          nearest = d;
+        }
+      }
+      if (near !== NEAR.cluster) {
+        NEAR.cluster = near;
+        onNear(near);
+      }
+    } else if (framing && spin.current) {
       if (starPinned) {
         PROJ_VEC.set(0, 0, 0);
       } else if (chaseShip !== null) {
@@ -1526,9 +1669,12 @@ function Scene({
       // constant, and a ship at full burn would slide out of the frame.
       const followKey = starPinned ? STAR_PICK : chaseShip !== null ? NODE_COUNT + chaseShip : (zoomTarget as number);
       if (FOLLOW.key === followKey) {
-        cam.position.x += PROJ_VEC.x - FOLLOW.x;
-        cam.position.y += PROJ_VEC.y - FOLLOW.y;
-        cam.position.z += PROJ_VEC.z - FOLLOW.z;
+        carryX = PROJ_VEC.x - FOLLOW.x;
+        carryY = PROJ_VEC.y - FOLLOW.y;
+        carryZ = PROJ_VEC.z - FOLLOW.z;
+        cam.position.x += carryX;
+        cam.position.y += carryY;
+        cam.position.z += carryZ;
       }
       FOLLOW.key = followKey;
       FOLLOW.x = PROJ_VEC.x;
@@ -1551,7 +1697,7 @@ function Scene({
       // Zooming keeps the point under the pointer where it was.
       const travel = homeZ - homeZ / zoom;
       CAM_TARGET.set(
-        (ZOOM.nx * aspect * travel) / FOCAL_F,
+        (ZOOM.nx * aspect * travel - aside * aspect * z) / FOCAL_F,
         (ZOOM.ny * travel) / FOCAL_F - (HOME_DROP * z) / homeZ,
         z,
       );
@@ -1568,9 +1714,39 @@ function Scene({
           : ENTER.done
             ? CAM_TIME_OUT
             : CAM_TIME_ENTER;
-    springAxis('x', cam.position, CAM_TARGET.x, camTime, dt);
-    springAxis('y', cam.position, CAM_TARGET.y, camTime, dt);
-    springAxis('z', cam.position, CAM_TARGET.z, camTime, dt);
+    if (!flying) {
+      springAxis('x', cam.position, CAM_TARGET.x, camTime, dt);
+      springAxis('y', cam.position, CAM_TARGET.y, camTime, dt);
+      springAxis('z', cam.position, CAM_TARGET.z, camTime, dt);
+      // Out of the seat, the view straightens up again (the short way round).
+      const level = Math.PI * 2 * Math.round(PILOT.yaw / (Math.PI * 2));
+      const ease = 1 - Math.exp(-dt * 3.2);
+      PILOT.yaw += (level - PILOT.yaw) * ease;
+      PILOT.pitch -= PILOT.pitch * ease;
+      PILOT.roll -= PILOT.roll * ease;
+    }
+    // Between the overview's long lens and the cockpit's wide one.
+    PILOT.k += ((flying ? 1 : 0) - PILOT.k) * (1 - Math.exp(-dt * 2.6));
+    if (!flying && PILOT.k < 0.002) PILOT.k = 0;
+    cam.rotation.set(PILOT.pitch, PILOT.yaw, PILOT.roll, 'YXZ');
+    const fov = FOV + (PILOT_FOV - FOV) * PILOT.k;
+    if (Math.abs(fov - cam.fov) > 1e-3) {
+      cam.fov = fov;
+      cam.updateProjectionMatrix();
+    }
+    // ── Dust streaks past whenever the camera really travels: a pilot at
+    // speed, or the jump from one body to the next ──
+    if (TRAVEL.seen && ENTER.done && dt > 0) {
+      const f = 1 - Math.exp(-dt * 14);
+      TRAVEL.vx += ((cam.position.x - TRAVEL.x - carryX) / dt - TRAVEL.vx) * f;
+      TRAVEL.vy += ((cam.position.y - TRAVEL.y - carryY) / dt - TRAVEL.vy) * f;
+      TRAVEL.vz += ((cam.position.z - TRAVEL.z - carryZ) / dt - TRAVEL.vz) * f;
+    }
+    TRAVEL.seen = true;
+    TRAVEL.x = cam.position.x;
+    TRAVEL.y = cam.position.y;
+    TRAVEL.z = cam.position.z;
+    updateDust(cam.position, TRAVEL.vx, TRAVEL.vy, TRAVEL.vz, 0.34 * PILOT.k);
 
     // ── Click shockwave: a new pin sends one ripple out through the system ──
     const pinKey = starPinned ? STAR_PICK : chaseShip !== null ? -1 : (zoomTarget ?? -1);
@@ -1608,7 +1784,9 @@ function Scene({
       -tiltX * 0.3 + cam.position.y * 0.02,
       (homeZ - cam.position.z) * 0.012,
     );
-    updateNebula(dt, pinned ? 0.6 : 0.95);
+    const lookX = Math.tan(((PILOT_FOV / 2) * Math.PI) / 180) * aspect;
+    STAR_LOOK.set(-PILOT.yaw / lookX, (PILOT.pitch / lookX) * aspect);
+    updateNebula(dt, pinned && !flying ? 0.6 : 0.95, 1 - PILOT.k);
 
     // ── Project everything to CSS px (feeds the picker, the labels and the
     // draw order), then place the labels. Planets are always labelled; moons
@@ -1624,7 +1802,7 @@ function Scene({
     VIEW.p5 = pe[5];
     VIEW.p8 = pe[8];
     VIEW.p9 = pe[9];
-    const pxPerUnit = FOCAL_F * size.height * 0.5;
+    const pxPerUnit = pe[5] * size.height * 0.5;
     const interactive = !ORBIT.dragging;
 
     // The star lights everything: hand its view-space position to the shaders.
@@ -1728,6 +1906,12 @@ function Scene({
       );
       SMALL_DEPTH[SAT_BASE + s] = PROJ.depth;
       SMALL_BEHIND[SAT_BASE + s] = PROJ.front ? coveredByBig(PROJ.x, PROJ.y, PROJ.depth, 2) : 0;
+      if (s === STATION_INDEX) {
+        STATION_SCREEN.x = PROJ.x;
+        STATION_SCREEN.y = PROJ.y;
+        STATION_SCREEN.r = PROJ.front ? (0.2 * pxPerUnit) / PROJ.depth : 0;
+        STATION_SCREEN.on = PROJ.front === 1;
+      }
     }
 
     let sweep = 0;
@@ -2065,6 +2249,22 @@ function Scene({
       writeLabel(i, opacity, interactive, ANCHOR_ABOVE, HUB_WAIT_X[a], HUB_WAIT_Y[a]);
     }
 
+    // ── Cockpit ──
+    if (flying) {
+      const t = PILOT.target;
+      const at =
+        t === STATION_BODY || t < 0
+          ? STATION_SCREEN
+          : { x: SCREEN[t * 3], y: SCREEN[t * 3 + 1], r: PICK_RPX[t], on: PICK_DEPTH[t] > 0.2 };
+      drawHud(dt, at, t >= 0 ? bodyName(t) : '', AU_PER_UNIT, {
+        orbits: MAP_ORBITS,
+        colors: MAP_COLORS,
+        planets: CLUSTER_HUB,
+        world: BODIES.world,
+        scanned,
+      });
+    }
+
     // ── Live readouts of whatever is open, a few times a second ──
     READOUT.t += dt;
     if (READOUT.t >= READOUT_INTERVAL) {
@@ -2142,6 +2342,7 @@ function Scene({
           ))}
         </group>
       </group>
+      <primitive object={DUST_LINES} dispose={null} />
     </>
   );
 }
@@ -2194,6 +2395,14 @@ export default function SkillsConstellation({
   const [dprCap, setDprCap] = useState(() => TIER_DPR[GOV.tier]);
   const [shown, setShown] = useState(false);
   const handleShown = useCallback(() => setShown(true), []);
+  // Pilot mode, the guided tour's current stop, and what has been scanned.
+  const [piloting, setPiloting] = useState(false);
+  const [tour, setTour] = useState<number | null>(null);
+  const [scanned, setScanned] = useState<ReadonlySet<number>>(() => new Set());
+  const [message, setMessage] = useState<string | null>(null);
+  const pressAt = useRef(0);
+  // The how-to line goes once the visitor has turned or opened something.
+  const [learned, setLearned] = useState(false);
   const fail = onFail ?? noop;
 
   // A hovered ship (or the fleet chip) never changes which domain is in focus:
@@ -2311,8 +2520,175 @@ export default function SkillsConstellation({
     ORBIT.idle = 0;
     setZoomMax(ZOOM.max);
     setZoom(ZOOM.target);
+    if (next) setLearned(true);
     setPin(next);
   }, []);
+
+  // ── Pilot mode ──
+  const enterPilot = useCallback(() => {
+    const root = rootRef.current;
+    if (!root || PILOT.on) return;
+    setTour(null);
+    changePin(null);
+    setHover(null);
+    // The stage takes the whole window; the page under it holds still.
+    root.scrollIntoView({ block: 'start', behavior: 'instant' });
+    document.documentElement.dataset.piloting = '';
+    startPilot(TRAVEL.x, TRAVEL.y, TRAVEL.z);
+    setMessage(null);
+    setPiloting(true);
+    stageRef.current?.focus({ preventScroll: true });
+  }, [changePin]);
+  const leavePilot = useCallback(() => {
+    stopPilot();
+    NEAR.cluster = -1;
+    delete document.documentElement.dataset.piloting;
+    setHover(null);
+    setPiloting(false);
+  }, []);
+  const onNear = useCallback((c: number) => {
+    setHover(c < 0 ? null : { kind: 'cluster', i: c });
+  }, []);
+  const onScanned = useCallback(
+    (body: number) => {
+      if (body === STATION_BODY) {
+        changePin(null);
+        setMessage(`The station answers in clear text: ${STATION_LOG}`);
+        return;
+      }
+      setMessage(null);
+      if (body < NODE_COUNT && !IS_HUB[body]) {
+        setScanned((prev) => {
+          if (prev.has(body)) return prev;
+          const next = new Set(prev).add(body);
+          if (next.size === LEAF_TOTAL) setMessage('Every skill scanned. You know this system better than most.');
+          return next;
+        });
+      }
+      changePin(
+        body === STAR_PICK
+          ? { kind: 'star' }
+          : body >= NODE_COUNT
+            ? { kind: 'ship', i: body - NODE_COUNT }
+            : { kind: 'node', i: body },
+      );
+    },
+    [changePin],
+  );
+  // The scene is going away: hand the page back.
+  useEffect(() => () => {
+    delete document.documentElement.dataset.piloting;
+  }, []);
+
+  // Keys, by position on the keyboard (so W is Z on a French one).
+  const pinRef = useRef(pin);
+  useEffect(() => {
+    pinRef.current = pin;
+  }, [pin]);
+  useEffect(() => {
+    if (!piloting) return;
+    const HELD: Record<string, 'forward' | 'back' | 'left' | 'right' | 'boost' | 'up' | 'down'> = {
+      KeyW: 'forward', ArrowUp: 'forward', KeyS: 'back', ArrowDown: 'back',
+      KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right',
+      KeyR: 'up', KeyF: 'down', Space: 'boost', ShiftLeft: 'boost',
+    };
+    const onDown = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const onButton = (e.target as HTMLElement).closest?.('button, a');
+      const held = HELD[e.code];
+      if (held && !(onButton && e.code === 'Space')) {
+        PILOT[held] = true;
+      } else if (e.code === 'KeyE') {
+        if (!e.repeat) scanTarget();
+      } else if (/^(Digit|Numpad)[0-4]$/.test(e.code)) {
+        const n = Number(e.code.slice(-1));
+        changePin(null);
+        flyTo(n === 0 ? STAR_PICK : CLUSTER_HUB[n - 1]);
+      } else if (e.key === 'Escape') {
+        if (pinRef.current) changePin(null);
+        else leavePilot();
+      } else return;
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    const onUp = (e: KeyboardEvent) => {
+      const held = HELD[e.code];
+      if (held) PILOT[held] = false;
+    };
+    // Something (a link, the console) took the page elsewhere.
+    const onScroll = () => {
+      const top = rootRef.current?.getBoundingClientRect().top ?? 0;
+      if (Math.abs(top) > window.innerHeight * 0.3) leavePilot();
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('keydown', onDown, true);
+    window.addEventListener('keyup', onUp, true);
+    window.addEventListener('blur', releaseControls);
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('keydown', onDown, true);
+      window.removeEventListener('keyup', onUp, true);
+      window.removeEventListener('blur', releaseControls);
+    };
+  }, [piloting, changePin, leavePilot]);
+
+  // ── Guided tour: the star, each domain, then home. Any input ends it ──
+  useEffect(() => {
+    if (tour === null) return;
+    const end = () => setTour(null);
+    const timer = window.setTimeout(() => {
+      if (tour >= CLUSTER_COUNT) {
+        setTour(null);
+        changePin(null);
+      } else {
+        setTour(tour + 1);
+        changePin({ kind: 'cluster', i: tour });
+      }
+    }, TOUR_SECONDS * 1000);
+    const el = stageRef.current;
+    el?.addEventListener('pointerdown', end);
+    window.addEventListener('keydown', end);
+    return () => {
+      window.clearTimeout(timer);
+      el?.removeEventListener('pointerdown', end);
+      window.removeEventListener('keydown', end);
+    };
+  }, [tour, changePin]);
+  const startTour = useCallback(() => {
+    setHover(null);
+    changePin({ kind: 'star' });
+    setTour(0);
+  }, [changePin]);
+
+  /** Opens a body by name: a skill, a domain, a project, or the owner. */
+  const openByName = useCallback(
+    (name: string) => {
+      const entry = findEntry(name);
+      if (!entry) return;
+      setTour(null);
+      if (PILOT.on) {
+        changePin(null);
+        flyTo(entry.body);
+      } else {
+        const i = entry.body;
+        changePin(
+          i === STAR_PICK ? { kind: 'star' } : i >= NODE_COUNT ? { kind: 'ship', i: i - NODE_COUNT } : { kind: 'node', i },
+        );
+      }
+    },
+    [changePin],
+  );
+
+  // From an open moon, on to the next one of its domain.
+  const stepSkill = useCallback(
+    (dir: 1 | -1) => {
+      if (pin?.kind !== 'node' || IS_HUB[pin.i]) return;
+      const c = CLUSTER_OF[pin.i];
+      const moons = NODES.map((_, i) => i).filter((i) => !IS_HUB[i] && CLUSTER_OF[i] === c);
+      changePin({ kind: 'node', i: moons[(moons.indexOf(pin.i) + dir + moons.length) % moons.length] });
+    },
+    [pin, changePin],
+  );
 
   // ── Time: pause, or run the mechanics faster ──
   const togglePause = useCallback(() => {
@@ -2326,9 +2702,31 @@ export default function SkillsConstellation({
     setPaused(false);
   }, [warp]);
 
+  // Orders from the console (one may be waiting from before this loaded).
+  useEffect(() => {
+    const obey = () => {
+      const command = takeSkillsCommand();
+      if (!command) return;
+      if (command.type === 'fly') openByName(command.to);
+      else if (command.type === 'pilot') enterPilot();
+      else if (command.type === 'tour') startTour();
+      else {
+        SIM.warp = command.speed;
+        setPaused(command.speed === 0);
+        if (command.speed > 0) setWarp(command.speed);
+      }
+    };
+    const first = window.setTimeout(obey, 0);
+    window.addEventListener(SKILLS_COMMAND, obey);
+    return () => {
+      window.clearTimeout(first);
+      window.removeEventListener(SKILLS_COMMAND, obey);
+    };
+  }, [openByName, enterPilot, startTour]);
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
+      if (e.key === 'Escape' && !PILOT.on) {
         changePin(null);
         setHover(null);
       }
@@ -2433,6 +2831,12 @@ export default function SkillsConstellation({
   const onStageDown = useCallback(
     (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) return;
+    if (PILOT.on) {
+      pressAt.current = performance.now();
+      PILOT.trigger = true;
+      e.currentTarget.setPointerCapture(e.pointerId);
+      return;
+    }
     // Pressing on the globe of the planet that is open grabs it: the drag then
     // turns the globe instead of the whole system.
     GRAB.cluster = -1;
@@ -2461,6 +2865,12 @@ export default function SkillsConstellation({
   );
   const onStageMove = useCallback(
     (e: React.PointerEvent<HTMLDivElement>) => {
+      if (PILOT.on) {
+        const r = e.currentTarget.getBoundingClientRect();
+        PILOT.stickX = ((e.clientX - r.left) / r.width) * 2 - 1;
+        PILOT.stickY = 1 - ((e.clientY - r.top) / r.height) * 2;
+        return;
+      }
       if (ORBIT.dragging) {
         const dx = e.clientX - ORBIT.lastX;
         const dy = e.clientY - ORBIT.lastY;
@@ -2468,6 +2878,7 @@ export default function SkillsConstellation({
         if (!ORBIT.moved) {
           ORBIT.moved = true;
           setDragging(true);
+          setLearned(true);
           lastHover.current = -1;
           setHover(null);
         }
@@ -2509,6 +2920,7 @@ export default function SkillsConstellation({
     [pickAt, onHoverPick],
   );
   const onStageUp = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
+    PILOT.trigger = false;
     if (!ORBIT.dragging) return;
     ORBIT.dragging = false;
     GRAB.cluster = -1;
@@ -2517,17 +2929,32 @@ export default function SkillsConstellation({
     if (ORBIT.moved) setDragging(false);
   }, []);
   const onStageLeave = useCallback(() => {
+    if (PILOT.on) {
+      PILOT.stickX = PILOT.stickY = 0;
+      return;
+    }
     if (ORBIT.dragging) return; // pointer capture keeps the drag alive
     lastHover.current = -1;
     onHoverPick(null);
   }, [onHoverPick]);
   // Keyboard focus leaving the stage must not leave a body "hovered" (dimmed field).
   const onStageBlur = useCallback(() => {
+    if (PILOT.on) return;
     lastHover.current = -1;
     onHoverPick(null);
   }, [onHoverPick]);
   const onStageClick = useCallback(
     (e: React.MouseEvent) => {
+      if (PILOT.on) {
+        // A tap is an order for the autopilot; a long press was thrust.
+        if (performance.now() - pressAt.current > 260) return;
+        const box = e.currentTarget.getBoundingClientRect();
+        const off = Math.hypot(e.clientX - box.left - STATION_SCREEN.x, e.clientY - box.top - STATION_SCREEN.y);
+        const i = STATION_SCREEN.on && off < Math.max(18, STATION_SCREEN.r) ? STATION_BODY : pickAt(e.clientX, e.clientY);
+        changePin(null);
+        if (i >= 0) flyTo(i);
+        return;
+      }
       if (ORBIT.moved) {
         // A drag just ended — swallow the synthetic click so it doesn't unpin.
         ORBIT.moved = false;
@@ -2548,7 +2975,7 @@ export default function SkillsConstellation({
     (e: React.MouseEvent) => {
       // Two quick clicks on a control (zoom, time, a name) are two clicks on
       // that control, not a dive into whatever happens to lie under it.
-      if ((e.target as HTMLElement).closest('button, a, [data-skill-card]')) return;
+      if (PILOT.on || (e.target as HTMLElement).closest('button, a, [data-skill-card]')) return;
       const i = pickAt(e.clientX, e.clientY);
       if (i === -1) return;
       changePin(
@@ -2562,6 +2989,7 @@ export default function SkillsConstellation({
   // ── Keyboard: arrows step through bodies / domains, Enter opens, +/- zoom, Escape closes ──
   const onStageKey = useCallback(
     (e: React.KeyboardEvent<HTMLDivElement>) => {
+      if (PILOT.on) return;
       const current =
         hover?.kind === 'star'
           ? STAR_PICK
@@ -2656,7 +3084,9 @@ export default function SkillsConstellation({
     ],
   );
 
-  const cursor = dragging
+  const cursor = piloting
+    ? 'cursor-crosshair'
+    : dragging
     ? 'cursor-grabbing'
     : hover?.kind === 'node' || hover?.kind === 'ship' || hover?.kind === 'star'
       ? 'cursor-pointer'
@@ -2665,16 +3095,17 @@ export default function SkillsConstellation({
     'flex h-11 w-11 items-center justify-center rounded-full text-cyber-secondary transition-colors duration-200 hover:bg-white/10 hover:text-white active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyber-brand disabled:cursor-default disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-cyber-secondary disabled:active:scale-100';
 
   return (
-    <div ref={rootRef} className="relative w-full h-full">
+    <div ref={rootRef} className="skills-stage relative w-full h-full" data-piloting={piloting || undefined}>
       {/* touch-pan-y: a vertical swipe still scrolls the page on touch laptops and
           tablets; horizontal drags orbit. */}
       <div
         ref={stageRef}
         role="group"
         tabIndex={0}
+        data-lock="none"
         aria-label="Interactive 3D map of skills: each domain is a planet, each skill a moon, each project a ship"
         aria-describedby={hintId}
-        className={`peer absolute inset-0 touch-pan-y select-none focus-visible:!outline-none ${cursor}`}
+        className={`peer absolute inset-0 select-none focus-visible:!outline-none ${piloting ? 'touch-none' : 'touch-pan-y'} ${cursor}`}
         onPointerDown={onStageDown}
         onPointerMove={onStageMove}
         onPointerUp={onStageUp}
@@ -2690,7 +3121,11 @@ export default function SkillsConstellation({
             edge: the sky thins out into the page, and a close-up planet or
             orbit dissolves instead of being cut. */}
         <div
-          className={`h-full w-full transition-opacity duration-[400ms] ease-out [mask-image:linear-gradient(to_bottom,transparent,rgba(0,0,0,0.5)_7%,black_17%,black_80%,rgba(0,0,0,0.5)_91%,transparent)] ${
+          className={`h-full w-full transition-opacity duration-[400ms] ease-out ${
+            piloting
+              ? ''
+              : '[mask-image:linear-gradient(to_bottom,transparent,rgba(0,0,0,0.5)_5%,black_13%,black_86%,rgba(0,0,0,0.5)_94%,transparent)]'
+          } ${
             shown ? 'opacity-100' : 'opacity-0'
           }`}
         >
@@ -2742,6 +3177,9 @@ export default function SkillsConstellation({
               onDprCap={setDprCap}
               onShown={handleShown}
               onFail={fail}
+              onScanned={onScanned}
+              onNear={onNear}
+              scanned={scanned}
             />
           </Canvas>
         </div>
@@ -2757,7 +3195,9 @@ export default function SkillsConstellation({
           that the stage has keyboard focus. */}
       <p
         aria-hidden="true"
-        className={`pointer-events-none absolute left-4 top-[6.25rem] z-10 whitespace-nowrap font-mono text-xs text-cyber-accent opacity-0 transition-opacity duration-200 peer-focus-visible:opacity-100 sm:left-6 ${TEXT_HALO}`}
+        className={`pointer-events-none absolute left-1/2 top-20 z-10 -translate-x-1/2 whitespace-nowrap font-mono text-xs text-cyber-accent opacity-0 transition-opacity duration-200 peer-focus-visible:opacity-100 ${
+          piloting ? 'hidden' : ''
+        } ${TEXT_HALO}`}
       >
         <span className="mr-2 inline-block h-2 w-2 rounded-full bg-cyber-brand align-middle shadow-[0_0_8px_#34D399]" />
         <span className="text-cyber-brand">←→</span> step · <span className="text-cyber-brand">↑↓</span> domains ·{' '}
@@ -2769,11 +3209,63 @@ export default function SkillsConstellation({
         {announcement}
       </p>
 
+      {/* What there is to do here, under the section's title. An open world has
+          the stage to itself (the tour keeps its stop button). */}
+      {!piloting && (!pinned || tour !== null) && (
+        <div className="stage-actions absolute left-[var(--gutter)] top-[calc(6.5rem+var(--title))] z-20 flex flex-col items-start gap-2.5 font-mono text-xs">
+          <button
+            type="button"
+            onClick={enterPilot}
+            hidden={pinned}
+            className="inline-flex h-11 items-center gap-2.5 rounded-md bg-cyber-brand px-4 font-semibold text-cyber-darker transition-colors hover:bg-cyber-brand2"
+          >
+            <Gamepad2 size={16} aria-hidden="true" />
+            Pilot a ship
+          </button>
+          <button
+            type="button"
+            onClick={tour === null ? startTour : () => setTour(null)}
+            className="relative inline-flex h-11 items-center gap-2.5 overflow-hidden rounded-md border border-white/20 bg-cyber-darker/80 px-4 text-cyber-secondary transition-colors hover:border-cyber-brand hover:text-white"
+          >
+            <Route size={15} aria-hidden="true" className="text-cyber-brand" />
+            {tour === null ? 'Guided tour' : `Stop the tour (${tour + 1}/${CLUSTER_COUNT + 1})`}
+            {tour !== null && (
+              <span
+                key={tour}
+                aria-hidden="true"
+                className="tour-progress absolute inset-x-0 bottom-0 h-0.5 origin-left bg-cyber-brand"
+                style={{ animationDuration: `${TOUR_SECONDS}s` }}
+              />
+            )}
+          </button>
+          {!pinned && <SkillSearch entries={SEARCH} onPick={openByName} />}
+          <p
+            hidden={pinned}
+            className={`max-w-60 leading-relaxed text-cyber-accent transition-opacity duration-500 ${TEXT_HALO} ${learned ? 'opacity-0' : ''}`}
+          >
+            Drag to turn the system, click a world to visit it, double-click to dive in.
+          </p>
+        </div>
+      )}
+      {piloting && (
+        <PilotHud
+          scanned={scanned.size}
+          total={LEAF_TOTAL}
+          message={message}
+          onJump={(c) => {
+            changePin(null);
+            flyTo(CLUSTER_HUB[c]);
+          }}
+          onExit={leavePilot}
+          reading={pinned}
+        />
+      )}
+
       {/* Time — pause the mechanics, or run them faster. */}
       <div
         role="group"
         aria-label="Time"
-        className="absolute left-3 top-10 z-10 flex items-center sm:left-5 sm:top-12"
+        className={`absolute bottom-[6.5rem] left-[calc(var(--gutter)-0.75rem)] z-10 flex items-center xl:bottom-14 2xl:bottom-2.5 ${piloting ? 'hidden' : ''}`}
       >
         <button
           type="button"
@@ -2804,7 +3296,7 @@ export default function SkillsConstellation({
       <div
         role="group"
         aria-label="Zoom"
-        className="absolute left-[6.75rem] top-10 z-10 flex items-center sm:left-[7.25rem] sm:top-12"
+        className={`absolute bottom-[6.5rem] left-[calc(var(--gutter)+5.75rem)] z-10 flex items-center xl:bottom-14 2xl:bottom-2.5 ${piloting ? 'hidden' : ''}`}
       >
         <button
           type="button"
@@ -2837,8 +3329,8 @@ export default function SkillsConstellation({
       {/* One-shot: a plain scroll over the stage scrolls the page, so say how to zoom. */}
       <p
         aria-hidden="true"
-        className={`pointer-events-none absolute left-1/2 top-14 z-10 -translate-x-1/2 whitespace-nowrap font-mono text-xs text-cyber-accent transition-opacity duration-300 ${TEXT_HALO} ${
-          wheelHint ? 'opacity-100' : 'opacity-0'
+        className={`pointer-events-none absolute left-1/2 top-20 z-10 -translate-x-1/2 whitespace-nowrap font-mono text-xs text-cyber-accent transition-opacity duration-300 ${TEXT_HALO} ${
+          wheelHint && !piloting ? 'opacity-100' : 'opacity-0'
         }`}
       >
         hold <span className="text-cyber-brand">Ctrl</span> or <span className="text-cyber-brand">⌘</span> and scroll to zoom
@@ -2946,6 +3438,7 @@ export default function SkillsConstellation({
             onOpenProject={handleOpenProject}
             onSelectSkill={onSelectSkill}
             onSelectDomain={onSelectDomain}
+            onStep={pinnedNode !== null && !IS_HUB[pinnedNode] && !piloting ? stepSkill : undefined}
           />
         )}
       </AnimatePresence>
@@ -2953,7 +3446,7 @@ export default function SkillsConstellation({
       {/* Legend — the star, the four domains, then the fleet. It never moves:
           shifting it on a pin would slide a different item under the pointer. */}
       <div
-        className="absolute inset-x-0 bottom-1.5 z-10 flex flex-wrap items-center justify-center gap-x-1 px-3 sm:bottom-2.5 sm:gap-x-3 sm:px-4"
+        className={`stage-legend absolute inset-x-0 bottom-1.5 z-10 flex-wrap items-center justify-center gap-x-1 px-3 sm:bottom-2.5 sm:gap-x-3 sm:px-4 ${piloting ? 'hidden' : 'flex'}`}
       >
         <button
           type="button"

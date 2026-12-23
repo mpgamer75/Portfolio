@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useReducedMotion } from 'framer-motion';
 import { Geometry, Mesh, Program, Renderer } from 'ogl';
 import { NOVA_BLAST, NOVA_REQUEST, STAR_WAKE, shockPage, starState, type BlastDetail } from '@/lib/star';
+import { boom, hold } from '@/lib/sound';
 
 /*
  * The page's single fixed backdrop: the star of the Skills system, seen from
@@ -550,6 +551,8 @@ export default function StarBackdrop() {
       const detail: BlastDetail = { x, y, speed: Math.max(width, height) * 0.95 };
       window.dispatchEvent(new CustomEvent(NOVA_BLAST, { detail }));
       shockPage(detail);
+      hold('charge', 0);
+      boom();
       wake();
     };
 
@@ -586,6 +589,7 @@ export default function StarBackdrop() {
         askedUntil = 0;
         blast();
       }
+      if (nova < 0) hold('charge', charge);
       if (charge >= 1) blast();
       if (nova >= 0) {
         charge = Math.max(0, charge - dt * 9);

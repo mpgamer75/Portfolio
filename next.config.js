@@ -12,6 +12,8 @@ const securityHeaders = [
     value: 'camera=(), microphone=(), geolocation=()',
   },
   { key: 'X-DNS-Prefetch-Control', value: 'on' },
+  // One of the console's flags (lib/flags.ts). Nothing secret: a puzzle.
+  { key: 'X-Rot13', value: 'PY{urnqref_gryy_gnyrf}' },
   {
     key: 'Content-Security-Policy',
     value: [

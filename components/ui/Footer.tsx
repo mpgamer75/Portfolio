@@ -12,9 +12,9 @@ export default function Footer() {
     // back-to-top button.
     <footer
       aria-label="Site footer"
-      className="relative border-t border-cyber-primary/20 bg-cyber-darker/90 pb-16 md:pb-0"
+      className="relative border-t border-cyber-primary/20 bg-cyber-darker/90 pb-16 md:pb-[calc(var(--bar)+var(--dock))]"
     >
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10">
+      <div className="shell py-8 sm:py-10">
         {/* Middle column is auto-sized so the six links stay on one line at 1440. */}
         <div className="grid gap-8 md:grid-cols-[1fr_auto_1fr] items-start">
           {/* Brand + tagline */}

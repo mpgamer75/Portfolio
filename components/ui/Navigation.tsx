@@ -3,8 +3,8 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { Menu, Terminal, X } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { CONSOLE_OPEN } from '@/components/ui/Console';
 import { navItems } from '@/lib/links';
+import { openConsole } from '@/lib/site';
 import { useIsMobile } from '@/hooks/useIsMobile';
 
 const MOBILE_MENU_ID = 'site-mobile-menu';
@@ -90,7 +90,8 @@ export default function Navigation() {
         spyHrefRef.current = `#${visible[0].target.id}`;
         syncActive();
       },
-      { rootMargin: '-45% 0px -45% 0px', threshold: [0, 0.25, 0.5, 1] },
+      // A band a third of the way down: above the console when that is docked.
+      { rootMargin: '-34% 0px -60% 0px', threshold: [0, 0.25, 0.5, 1] },
     );
     sections.forEach((s) => io.observe(s));
     return () => io.disconnect();
@@ -158,9 +159,9 @@ export default function Navigation() {
     parkIndicator();
   };
 
-  const openConsole = () => {
+  const onConsole = () => {
     setMenuRequested(false);
-    window.dispatchEvent(new Event(CONSOLE_OPEN));
+    openConsole();
   };
 
   const solid = scrolled || isOpen;
@@ -168,16 +169,16 @@ export default function Navigation() {
   return (
     <nav
       ref={rootRef}
-      className="pointer-events-none fixed inset-x-0 top-0 z-nav px-3 pt-3 sm:px-4"
+      className="pointer-events-none fixed inset-x-0 top-0 z-nav px-3 pt-3 md:px-[calc(var(--gutter)-1.25rem)]"
       aria-label="Primary"
     >
-      {/* A capsule that tightens and fills once the page moves. Opaque, not
+      {/* A bar that fills in once the page moves. Opaque, not
           blurred: backdrop-filter over the WebGL layer costs a frame each scroll. */}
       <div
-        className={`pointer-events-auto mx-auto overflow-hidden rounded-2xl border transition-[max-width,background-color,border-color,box-shadow] duration-500 ease-out ${
+        className={`pointer-events-auto overflow-hidden rounded-2xl border transition-[background-color,border-color,box-shadow] duration-500 ease-out ${
           solid
-            ? 'max-w-4xl border-cyber-primary/15 bg-cyber-darker shadow-[0_12px_40px_-12px_rgba(0,0,0,0.9)]'
-            : 'max-w-7xl border-transparent bg-transparent'
+            ? 'border-cyber-primary/15 bg-cyber-darker shadow-[0_12px_40px_-12px_rgba(0,0,0,0.9)]'
+            : 'border-transparent bg-transparent'
         }`}
       >
         <div className="flex h-14 items-center justify-between px-4 sm:px-5">
@@ -215,7 +216,7 @@ export default function Navigation() {
                   onFocus={handleLinkEnter}
                   onBlur={handleLinkLeave}
                   aria-current={isActive ? 'location' : undefined}
-                  className={`relative z-10 px-4 py-2 rounded-lg font-mono text-[13px] transition-colors duration-200 ${
+                  className={`relative z-10 rounded-lg px-2.5 py-2 font-mono text-[13px] lg:px-4 transition-colors duration-200 ${
                     isActive
                       ? 'text-cyber-brand'
                       : 'text-cyber-secondary hover:text-cyber-primary'
@@ -227,7 +228,7 @@ export default function Navigation() {
             })}
             <button
               type="button"
-              onClick={openConsole}
+              onClick={onConsole}
               aria-label="Open the console (Ctrl or Command + K)"
               title="Console (Ctrl/⌘ K)"
               className="flex h-9 w-10 items-center justify-center rounded-lg text-cyber-secondary transition-colors hover:text-cyber-brand"
@@ -239,7 +240,7 @@ export default function Navigation() {
           <div className="flex items-center gap-4 md:hidden">
             <button
               type="button"
-              onClick={openConsole}
+              onClick={onConsole}
               aria-label="Open the console"
               className="-m-2 rounded-lg p-3 text-cyber-primary transition-colors hover:text-cyber-secondary"
             >

@@ -68,6 +68,8 @@ export const metadata: Metadata = {
     description: SITE_DESCRIPTION,
   },
   robots: { index: true, follow: true },
+  // One of the console's flags (lib/flags.ts), in base64.
+  other: { note: 'Q0x7cm9ib3RzX3JlYWRfaXRfZmlyc3R9' },
 };
 
 export const viewport: Viewport = {

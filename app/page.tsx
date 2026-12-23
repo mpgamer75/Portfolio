@@ -6,6 +6,7 @@ import ScrollProgress from '@/components/ui/ScrollProgress';
 import ClickSpark from '@/components/ui/ClickSpark';
 import ButtonFX from '@/components/ui/ButtonFX';
 import Console from '@/components/ui/Console';
+import StatusBar from '@/components/ui/StatusBar';
 import Reticle from '@/components/ui/Reticle';
 import BackToTop from '@/components/ui/BackToTop';
 import HeroSection from '@/components/sections/HeroSection';
@@ -13,6 +14,7 @@ import AboutSection from '@/components/sections/AboutSection';
 import ExperienceSection from '@/components/sections/ExperienceSection';
 import ProjectsSection from '@/components/sections/ProjectsSection';
 import SkillsSection from '@/components/sections/SkillsSection';
+import CertificationsSection from '@/components/sections/CertificationsSection';
 import ContactSection from '@/components/sections/ContactSection';
 import Footer from '@/components/ui/Footer';
 import ProjectModalProvider from '@/components/ui/ProjectModalProvider';
@@ -49,12 +51,14 @@ export default function HomePage() {
         <AboutSection />
         <ExperienceSection />
         <SkillsSection />
+        <CertificationsSection />
         <ProjectsSection />
         <ContactSection />
       </main>
 
       <Footer />
       <BackToTop />
+      <StatusBar />
       <Console />
     </div>
     </ProjectModalProvider>

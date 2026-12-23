@@ -21,6 +21,14 @@
   /* Shared deceleration curve (matches EASE_OUT in lib/motion.ts) */
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
 
+  /* Layout: every section runs the width of the window, inside this margin. */
+  --gutter: clamp(1.25rem, 4vw, 6rem);
+  /* Size of the big section titles. */
+  --title: clamp(2.7rem, 7.4vw, 9rem);
+  /* Height of the status bar, and of the console while it is docked open. */
+  --bar: 0px;
+  --dock: 0px;
+
   --radius-sm: 6px;
   --radius-md: 10px;
   --radius-lg: 16px;
@@ -41,6 +49,12 @@
   --z-fx: 150;
   --z-spark: 200;
   --z-skip: 300;
+}
+
+@media (min-width: 768px) {
+  :root {
+    --bar: 2rem;
+  }
 }
 
 * {
@@ -137,6 +151,14 @@ h2 {
   outline-offset: 2px;
 }
 
+/* Very wide screens: everything set in rem grows with them, so a 1440p or 4K
+   window is filled rather than sprinkled with small print. */
+@media (min-width: 1921px) {
+  html {
+    font-size: calc(16px + (100vw - 1920px) * 0.0065);
+  }
+}
+
 /* Custom scrollbar (WebKit) */
 ::-webkit-scrollbar {
   width: 8px;
@@ -172,8 +194,6 @@ h2 {
 @media (max-width: 768px) {
   .cyber-grid {
     background-image: none;
-    animation: none;
-    opacity: 0;
   }
 }
 
@@ -356,10 +376,9 @@ section {
   scroll-margin-top: 5rem;
 }
 
-@media (max-width: 768px) {
-  section {
-    @apply px-4;
-  }
+.shell {
+  width: 100%;
+  padding-inline: var(--gutter);
 }
 
 /* Links */
@@ -855,8 +874,6 @@ h2:has(.split-heading) {
 .stack {
   display: grid;
   row-gap: 1.5rem;
-  max-width: 72rem;
-  margin-inline: auto;
 }
 
 .stack-item {
@@ -878,8 +895,8 @@ h2:has(.split-heading) {
 
 @media (min-width: 768px) {
   .stack-card {
-    grid-template-columns: 1.15fr 1fr;
-    min-height: min(30rem, 66vh);
+    grid-template-columns: 1.45fr 1fr;
+    min-height: min(56rem, 70vh);
   }
 }
 
@@ -1047,17 +1064,17 @@ h2:has(.split-heading) {
 .flight-stage {
   position: absolute;
   inset: 0;
-  perspective: 1200px;
-  perspective-origin: 50% 46%;
+  perspective: 1300px;
+  /* Everything comes out of, and goes past, the card's own place. */
+  perspective-origin: 66% 48%;
   transform-style: preserve-3d;
 }
 
 .flight-card {
   position: absolute;
-  left: 50%;
-  top: 54%;
-  width: min(54rem, calc(100vw - 6rem));
-  margin-left: calc(min(54rem, 100vw - 6rem) / -2);
+  right: var(--gutter);
+  top: 50%;
+  width: 55vw;
   /* Centred on its own height without touching the transform JS writes. */
   height: 0;
   display: flex;
@@ -1071,23 +1088,25 @@ h2:has(.split-heading) {
 }
 
 .flight-year {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  translate: -50% -50%;
+  display: block;
+  margin-left: -0.05em;
   font-family: var(--font-display), ui-monospace, monospace;
-  font-size: 34vw;
+  font-size: min(13vw, 30vh);
   font-weight: 800;
-  line-height: 1;
+  line-height: 0.95;
   letter-spacing: -0.06em;
-  color: transparent;
-  -webkit-text-stroke: 1.5px rgba(52, 211, 153, 0.38);
-  pointer-events: none;
-  animation: flight-year 700ms var(--ease-out);
+  color: var(--cyber-primary);
 }
 
-@keyframes flight-year {
-  from { opacity: 0; transform: scale(0.72); }
+.flight-facts > * {
+  animation: flight-in 520ms var(--ease-out) both;
+}
+
+.flight-facts > :nth-child(2) { animation-delay: 60ms; }
+.flight-facts > :nth-child(3) { animation-delay: 110ms; }
+
+@keyframes flight-in {
+  from { opacity: 0; transform: translate3d(0, 0.5rem, 0) scale(0.96); }
   to { opacity: 1; transform: none; }
 }
 
@@ -1128,21 +1147,92 @@ h2:has(.split-heading) {
   box-shadow: 0 0 14px 3px rgba(52, 211, 153, 0.65);
 }
 
-/* ===== Console (components/ui/Console.tsx) ===== */
+/* ===== Status bar and console (components/ui/{StatusBar,Console}.tsx) ===== */
+.status-bar {
+  position: fixed;
+  inset: auto 0 0;
+  z-index: var(--z-nav);
+  display: none;
+  align-items: center;
+  height: var(--bar);
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+  /* Not quite opaque, on purpose: Chrome skips the part of the WebGL backdrop
+     that an opaque bar hides, and skips it at the wrong end (a 2rem band at the
+     top of the page went dark). */
+  background: rgba(6, 10, 26, 0.996);
+  color: var(--cyber-accent);
+  font-family: var(--font-display), ui-monospace, monospace;
+  font-size: 0.75rem;
+}
+
+@media (min-width: 768px) {
+  .status-bar {
+    display: flex;
+  }
+
+  html[data-console='docked'] {
+    --dock: clamp(19rem, 46svh, 36rem);
+  }
+}
+
 .console {
-  width: min(44rem, calc(100vw - 1.5rem));
-  height: min(30rem, calc(100dvh - 5rem));
-  margin: auto;
-  padding: 0;
-  overflow: hidden;
-  border: 1px solid rgba(52, 211, 153, 0.35);
-  border-radius: var(--radius-lg);
-  background: #060a1a;
+  position: fixed;
+  inset: auto 0 var(--bar);
+  /* Over the page and its nav; under the project sheet. */
+  z-index: calc(var(--z-progress) + 1);
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  height: 88dvh;
+  border-top: 1px solid var(--accent);
+  /* Not quite opaque, for the same reason as the status bar. */
+  background: rgba(6, 10, 26, 0.996);
   color: var(--cyber-secondary);
   font-family: var(--font-display), ui-monospace, monospace;
-  font-size: 0.875rem;
-  line-height: 1.6;
-  box-shadow: 0 40px 120px -20px #000;
+  font-size: 0.8125rem;
+  line-height: 1.65;
+  box-shadow: 0 -30px 80px -20px #000;
+  visibility: hidden;
+  transform: translateY(102%);
+  transition: transform 380ms var(--ease-out), height 380ms var(--ease-out), visibility 0s 380ms;
+}
+
+.console[data-open] {
+  visibility: visible;
+  transform: none;
+  transition-delay: 0s;
+}
+
+@media (min-width: 768px) {
+  .console {
+    height: clamp(19rem, 46svh, 36rem);
+  }
+
+  .console[data-tall] {
+    height: calc(100svh - var(--bar));
+  }
+}
+
+.console-line {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.console-file {
+  display: block;
+  width: 100%;
+  min-height: 28px;
+  padding: 2px 0;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.console-file:hover {
+  color: var(--accent);
 }
 
 .console input:focus-visible {
@@ -1154,17 +1244,311 @@ h2:has(.split-heading) {
   border-top-color: var(--accent);
 }
 
-.console::backdrop {
-  background: rgba(3, 5, 14, 0.72);
+[hidden] {
+  display: none !important;
+}
+
+/* ===== Skills stage (components/three/SkillsConstellation.tsx) ===== */
+.skills-host {
+  height: calc(100svh - var(--bar) - var(--dock));
+  min-height: 34rem;
+}
+
+html[data-console] .skills-host {
+  min-height: 20rem;
+}
+
+/* Half a window: the console says what to do, so the stage keeps only the view. */
+html[data-console='docked'] :is(.skills-title, .stage-actions, .stage-legend, .flight-heading) {
+  display: none;
+}
+
+html[data-console='docked'] .flight-stage {
+  top: 3.5rem;
+}
+
+html[data-console='docked'] .flight-card > * {
+  zoom: 0.72;
+}
+
+/* In the pilot's seat the stage is the whole window and the page holds still. */
+html[data-piloting] {
+  --bar: 0px;
+  overflow: hidden;
+}
+
+html[data-piloting] :is(nav[aria-label='Primary'], .status-bar, .skills-title) {
+  visibility: hidden;
+}
+
+.tour-progress {
+  animation: tour-progress linear both;
+}
+
+@keyframes tour-progress {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+
+/* ===== Cockpit (components/three/PilotHud.tsx) ===== */
+.pilot-sight {
+  --half: 24px;
+  --scan: 0;
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  opacity: 0;
+  transition: opacity 180ms ease;
+}
+
+.pilot-sight i {
+  position: absolute;
+  width: 11px;
+  height: 11px;
+  border: 0 solid #fff;
+}
+
+.pilot-sight[data-range='in'] i {
+  border-color: var(--accent);
+}
+
+.pilot-sight i:nth-child(1) { left: calc(var(--half) * -1); top: calc(var(--half) * -1); border-width: 2px 0 0 2px; }
+.pilot-sight i:nth-child(2) { left: calc(var(--half) - 11px); top: calc(var(--half) * -1); border-width: 2px 2px 0 0; }
+.pilot-sight i:nth-child(3) { left: calc(var(--half) * -1); top: calc(var(--half) - 11px); border-width: 0 0 2px 2px; }
+.pilot-sight i:nth-child(4) { left: calc(var(--half) - 11px); top: calc(var(--half) - 11px); border-width: 0 2px 2px 0; }
+
+.pilot-sight-text {
+  position: absolute;
+  left: calc(var(--half) + 12px);
+  top: 0;
+  display: grid;
+  gap: 0.3rem;
+  transform: translateY(-50%);
+  white-space: nowrap;
+  text-shadow: 0 0 6px #050814, 0 0 14px #050814;
+}
+
+.pilot-hud[data-reading] .pilot-sight-text {
+  display: none;
+}
+
+.pilot-sight-text b {
+  font-size: 1rem;
+  color: #fff;
+}
+
+.pilot-scan {
+  height: 3px;
+  width: 8rem;
+  border-radius: 9px;
+  background: var(--accent);
+  transform: scaleX(var(--scan));
+  transform-origin: left;
+}
+
+.pilot-stick {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 64px;
+  height: 64px;
+  margin: -32px 0 0 -32px;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  border-radius: 999px;
+}
+
+.pilot-stick span {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 6px;
+  height: 6px;
+  margin: -3px 0 0 -3px;
+  border-radius: 999px;
+  background: #fff;
+}
+
+/* ===== Medals (components/ui/Medal.tsx) ===== */
+.medal {
+  --rx: 0deg;
+  --ry: 0deg;
+  --turn: 0deg;
+  position: relative;
+  flex-shrink: 0;
+  width: clamp(7rem, 17vw, 21rem);
+  aspect-ratio: 1;
+  perspective: 1100px;
+  cursor: pointer;
+}
+
+.medal-sway,
+.medal-turn,
+.medal-body {
+  position: absolute;
+  inset: 0;
+  transform-style: preserve-3d;
+}
+
+.medal-turn {
+  transform: rotateX(var(--rx)) rotateY(var(--ry));
+  transition: transform 900ms var(--ease-out);
+}
+
+.medal[data-held] .medal-turn {
+  transition-duration: 160ms;
+}
+
+.medal-body {
+  transform: rotateY(var(--turn));
+  transition: transform 1500ms cubic-bezier(0.2, 0.9, 0.2, 1);
+}
+
+.medal-face,
+.medal-edge {
+  object-fit: contain;
+}
+
+.medal-edge {
+  filter: brightness(0.42) saturate(1.2);
+}
+
+.medal-shadow {
+  position: absolute;
+  left: 12%;
+  right: 12%;
+  bottom: -9%;
+  height: 9%;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(52, 211, 153, 0.34), transparent);
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .console[open] {
-    animation: console-in 320ms var(--ease-out);
+  .medal-sway {
+    animation: medal-sway 9s ease-in-out infinite alternate;
   }
+
+  li:nth-child(2) .medal-sway { animation-delay: -3s; }
+  li:nth-child(3) .medal-sway { animation-delay: -6s; }
 }
 
-@keyframes console-in {
-  from { opacity: 0; clip-path: inset(49% 0 49% 0); }
-  to { opacity: 1; clip-path: inset(0); }
+@keyframes medal-sway {
+  from { transform: translateY(-1.5%) rotateY(-19deg) rotateX(4deg); }
+  to { transform: translateY(1.5%) rotateY(19deg) rotateX(-4deg); }
+}
+
+/* ===== Project folder (components/ui/Folder.tsx) ===== */
+.folder {
+  position: relative;
+  width: 100%;
+  transition: height 700ms var(--ease-out);
+}
+
+.folder-seat {
+  position: absolute;
+  left: 50%;
+  bottom: 24px;
+  transform: translateX(-50%);
+  perspective: 1100px;
+}
+
+.folder-back {
+  position: absolute;
+  inset: 0;
+  border-radius: 4px 14px 14px 14px;
+  background: linear-gradient(#0d6f52, #0a4f3c);
+  box-shadow: 0 40px 80px -30px rgba(0, 0, 0, 0.9);
+}
+
+/* The tab. */
+.folder-back::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  bottom: calc(100% - 1px);
+  width: 42%;
+  height: 24px;
+  background: #0d6f52;
+  clip-path: polygon(0 26%, 3% 6%, 8% 0, 78% 0, 86% 10%, 100% 100%, 0 100%);
+}
+
+/* Light out of the open pocket. */
+.folder-beam {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  width: min(98vw, 76rem);
+  height: 44rem;
+  margin-top: -24rem;
+  transform: translateX(-50%) scale(0.3);
+  opacity: 0;
+  background: radial-gradient(closest-side, rgba(52, 211, 153, 0.36), rgba(52, 211, 153, 0.1) 45%, transparent);
+  transition: opacity 500ms ease, transform 800ms var(--ease-out);
+  pointer-events: none;
+}
+
+.folder[data-open] .folder-beam {
+  opacity: 1;
+  transform: translateX(-50%);
+}
+
+.folder-file {
+  position: absolute;
+  left: 50%;
+  top: 52%;
+  list-style: none;
+}
+
+.folder-card {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  padding: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 14px;
+  background: #0b1128;
+  box-shadow: 0 30px 60px -24px rgba(0, 0, 0, 0.95);
+  cursor: pointer;
+  touch-action: pan-y;
+}
+
+.folder-card:hover {
+  border-color: var(--accent);
+}
+
+.folder-hit {
+  --rx: 0deg;
+  --ry: 0deg;
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  perspective: 1100px;
+  border-radius: 14px;
+}
+
+.folder-front {
+  position: absolute;
+  inset: 12% 0 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 18px 20px;
+  border-radius: 14px;
+  color: #04231a;
+  background: linear-gradient(172deg, #5be8b4, #34d399 38%, #1ea877);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55), 0 -10px 30px -8px rgba(0, 0, 0, 0.5);
+  transform-origin: 50% 100%;
+  transform: rotateX(var(--rx)) rotateY(var(--ry));
+  transition: transform 620ms cubic-bezier(0.3, 1.35, 0.5, 1), filter 400ms ease;
+}
+
+.folder[data-peek] .folder-front {
+  transform: rotateX(calc(-24deg + var(--rx))) rotateY(var(--ry));
+}
+
+.folder[data-open] .folder-front {
+  transform: rotateX(-58deg);
+  filter: brightness(0.86);
 }

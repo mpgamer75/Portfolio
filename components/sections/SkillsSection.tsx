@@ -1,9 +1,8 @@
 'use client';
 
-import { useCallback, useId, useState } from 'react';
+import { useCallback, useEffect, useId, useState } from 'react';
 import { motion } from 'framer-motion';
-import { Briefcase, FolderGit2, Github, GraduationCap, Terminal } from 'lucide-react';
-import CertificationCard from '@/components/ui/CertificationCard';
+import { Briefcase, FolderGit2 } from 'lucide-react';
 import SectionHeading from '@/components/ui/SectionHeading';
 import { Reveal, RevealItem } from '@/components/ui/Reveal';
 import { useProjectModal } from '@/components/ui/ProjectModalProvider';
@@ -15,71 +14,11 @@ import SkillsOrbit from '@/components/three/SkillsOrbit';
 import { useIsMobile } from '@/hooks/useIsMobile';
 import { getSkillMeta } from '@/components/three/skillsMeta';
 import { EASE_OUT } from '@/lib/motion';
-import { certifications } from './certificationsData';
+import { SKILLS_COMMAND, takeSkillsCommand } from '@/lib/site';
 import { projects } from './projectsData';
+import { SKILL_DOMAINS, type SkillDomain } from './skillsData';
 
-type GlyphShape = 'circle' | 'diamond' | 'hexagon' | 'triangle';
-
-interface SkillCategory {
-  title: string;
-  context: string;
-  /** Domain emblem + tint. Mirrors the constellation's clusters (skillsGraph.ts). */
-  glyph: GlyphShape;
-  color: string;
-  /** The domain's planet, as in the 3D scene (constellationData.ts). */
-  texture: string;
-  items: string[];
-}
-
-// The accessible, on-page source of truth for the skill lists. The constellation
-// keeps its own copy in components/three/skillsGraph.ts — keep the two in sync.
-const skillCategories: SkillCategory[] = [
-  {
-    title: 'Security & Systems',
-    context: 'Applied across SOC and vulnerability-management work',
-    glyph: 'circle',
-    color: '#34D399',
-    texture: '/images/space/terran.webp',
-    items: [
-      'Vulnerability Management',
-      'Qualys',
-      'Kali Linux',
-      'Linux',
-      'Nmap',
-      'Wireshark',
-      'Metasploit',
-      'Fortinet',
-      'Trellix EDR',
-      'OSINT',
-    ],
-  },
-  {
-    title: 'Programming',
-    context: 'Languages behind my tooling & automation work',
-    glyph: 'diamond',
-    color: '#A7F3D0',
-    texture: '/images/space/ice.webp',
-    items: ['C', 'C#', 'Java', 'JavaScript', 'TypeScript', 'PowerShell', 'Python', 'SQL', 'Bash'],
-  },
-  {
-    title: 'Web Development',
-    context: 'Shipped Mi SaludRD, lisatejada.com and SABER',
-    glyph: 'hexagon',
-    color: '#2DD4BF',
-    texture: '/images/space/gas.webp',
-    items: ['Next.js', 'React', 'Node.js', 'Supabase', 'Stripe', 'Vercel', 'REST API'],
-  },
-  {
-    title: 'Tools & Platforms',
-    context: 'Daily drivers for builds, labs and AD',
-    glyph: 'triangle',
-    color: '#059669',
-    texture: '/images/space/forge.webp',
-    items: ['Git', 'GitHub', 'Docker', 'Flutter', 'Tauri', 'TryHackMe', 'Hack The Box', 'Active Directory'],
-  },
-];
-
-const orbitDomains = skillCategories.map(({ title, color, texture, items }) => ({
+const orbitDomains = SKILL_DOMAINS.map(({ title, color, texture, items }) => ({
   title,
   color,
   texture,
@@ -92,8 +31,8 @@ const orbitDomains = skillCategories.map(({ title, color, texture, items }) => (
  * skill opens an inline panel with its blurb and where it is used, so the
  * content of the constellation's detail card is reachable without the 3D scene.
  */
-function SkillCategoryCard({ category }: { category: SkillCategory }) {
-  const [selected, setSelected] = useState<string | null>(null);
+function SkillCategoryCard({ category, first = null }: { category: SkillDomain; first?: string | null }) {
+  const [selected, setSelected] = useState<string | null>(first);
   const { openProject } = useProjectModal();
   const panelId = useId();
   const meta = selected ? getSkillMeta(selected) : null;
@@ -196,33 +135,48 @@ export default function SkillsSection() {
   // Phones: the orbit picks one domain and only its card is shown.
   const [domain, setDomain] = useState(0);
   const domainPanelId = useId();
+  // Without the 3D scene, the console's `fly` opens the skill's card instead.
+  const [sent, setSent] = useState<{ skill: string | null; n: number }>({ skill: null, n: 0 });
+  useEffect(() => {
+    if (mode !== 'cards') return;
+    const obey = () => {
+      const command = takeSkillsCommand();
+      if (command?.type !== 'fly') return;
+      const plain = (text: string) => text.toLowerCase().replace(/[^a-z0-9#+]/g, '');
+      const want = plain(command.to);
+      const at = SKILL_DOMAINS.findIndex((d) => plain(d.title) === want || d.items.some((item) => plain(item) === want));
+      if (at < 0) return;
+      setDomain(at);
+      setSent((prev) => ({ skill: SKILL_DOMAINS[at].items.find((item) => plain(item) === want) ?? null, n: prev.n + 1 }));
+    };
+    window.addEventListener(SKILLS_COMMAND, obey);
+    return () => window.removeEventListener(SKILLS_COMMAND, obey);
+  }, [mode]);
+  const pickDomain = (i: number) => {
+    setDomain(i);
+    setSent((prev) => ({ skill: null, n: prev.n }));
+  };
   const show3D = mode === '3d';
   // Cards (and their hint) show below md always, and on desktop in cards mode.
   const cardsVisibility = mode === 'cards' ? '' : 'md:hidden';
 
   return (
-    <section id="skills" className="relative py-12 sm:py-16 md:py-20">
+    <section id="skills" className={`relative ${mode === 'cards' ? 'py-20' : 'max-md:py-20'}`} style={{ scrollMarginTop: show3D ? 0 : undefined }}>
       {/* Single full-width child: the section itself is display:flex (globals.css). */}
       <div className="w-full">
-        {/* Heading (centered column) */}
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <SectionHeading text="Skills" speed={70} size="xl" />
+        {/* The title lies over the sky when the 3D scene fills the section. */}
+        <div className={`skills-title shell pointer-events-none ${mode === 'cards' ? '' : 'z-10 md:absolute md:inset-x-0 md:top-[5.25rem]'}`}>
+          <SectionHeading text="Skills" speed={70} size="xl" align="left" className={mode === 'cards' ? 'mb-8' : 'max-md:mb-6'} />
         </div>
 
-        {/* 3D constellation — full-width and unboxed; desktop-only & render-gated.
+        {/* 3D constellation — fills the window; desktop-only & render-gated.
             On mobile / reduced-motion the gate renders nothing and the cards below take over.
             The scene announces its own selection to assistive tech. */}
         <SkillsConstellationGate onModeChange={handleModeChange} />
-        {show3D && (
-          <p className="text-center text-cyber-accent font-mono text-xs sm:text-sm mt-3 mb-12 md:mb-16 px-4">
-            drag to orbit · click the star, a planet, a moon or a ship · double-click to dive in
-          </p>
-        )}
-
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div className="shell">
           {/* Skill cards — the always-accessible display. Hidden on desktop only while
               the constellation is showing (reduced motion / no WebGL keep them). */}
-          <p className={`mb-4 text-center font-mono text-xs text-cyber-accent sm:text-sm ${cardsVisibility}`}>
+          <p className={`mb-4 font-mono text-xs text-cyber-accent sm:text-sm ${cardsVisibility}`}>
             &gt; <span className="md:hidden">tap a planet, then</span>
             <span className="hidden md:inline">click</span> a skill to see where I use it
           </p>
@@ -231,17 +185,17 @@ export default function SkillsSection() {
               <SkillsOrbit
                 domains={orbitDomains}
                 selected={domain}
-                onSelect={setDomain}
+                onSelect={pickDomain}
                 panelId={domainPanelId}
               />
               <div className="mb-4 mt-2 grid grid-cols-2 gap-2">
-                {skillCategories.map((category, i) => (
+                {SKILL_DOMAINS.map((category, i) => (
                   <button
                     key={category.title}
                     type="button"
                     aria-pressed={domain === i}
                     aria-controls={domainPanelId}
-                    onClick={() => setDomain(i)}
+                    onClick={() => pickDomain(i)}
                     className={`inline-flex min-h-[44px] items-center gap-2 rounded-lg border px-3 text-left font-mono text-xs transition-colors ${
                       domain === i
                         ? 'border-cyber-brand bg-cyber-brand/15 text-cyber-primary'
@@ -255,12 +209,12 @@ export default function SkillsSection() {
               </div>
               <motion.div
                 id={domainPanelId}
-                key={domain}
+                key={`${domain}-${sent.n}`}
                 initial={{ opacity: 0, y: 14 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.35, ease: EASE_OUT }}
               >
-                <SkillCategoryCard category={skillCategories[domain]} />
+                <SkillCategoryCard category={SKILL_DOMAINS[domain]} first={sent.skill} />
               </motion.div>
             </>
           ) : (
@@ -268,7 +222,7 @@ export default function SkillsSection() {
               stagger
               className={`grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-6 ${cardsVisibility}`}
             >
-              {skillCategories.map((category) => (
+              {SKILL_DOMAINS.map((category) => (
                 <RevealItem key={category.title}>
                   <SkillCategoryCard category={category} />
                 </RevealItem>
@@ -279,7 +233,7 @@ export default function SkillsSection() {
           {/* Screen-reader fallback while the (decorative) constellation replaces the cards. */}
           {show3D && (
             <ul className="sr-only" aria-label="Skills by domain">
-              {skillCategories.map((category) => (
+              {SKILL_DOMAINS.map((category) => (
                 <li key={category.title}>
                   {category.title}: {category.items.join(', ')}
                 </li>
@@ -287,69 +241,6 @@ export default function SkillsSection() {
             </ul>
           )}
 
-          {/* Certifications */}
-          <Reveal className="mt-12 sm:mt-16">
-            <h3 className="mb-5 text-center font-mono text-xs tracking-widest text-cyber-brand/80 sm:mb-6 sm:text-sm">
-              {'// certifications'}
-            </h3>
-            <ul className="mx-auto grid max-w-5xl grid-cols-1 gap-4 md:grid-cols-3">
-              {certifications.map((certification) => (
-                <CertificationCard key={certification.name} certification={certification} />
-              ))}
-            </ul>
-          </Reveal>
-
-          {/* Profiles & study — one readout row. */}
-          <Reveal className="mt-10 sm:mt-14 md:mt-16">
-            <ul className="mx-auto flex max-w-4xl flex-col items-start gap-1 border-y border-cyber-primary/10 py-3 font-mono text-sm sm:flex-row sm:flex-wrap sm:items-center sm:justify-center sm:gap-x-10 sm:gap-y-2 sm:text-base">
-              <li>
-                <a
-                  href="https://github.com/mpgamer75"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="group inline-flex min-h-[44px] items-center gap-2 rounded-md px-1 text-cyber-secondary transition-colors hover:text-cyber-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyber-brand"
-                >
-                  <Github size={16} className="text-cyber-brand" aria-hidden="true" />
-                  GitHub
-                  <span className="text-cyber-accent">· 20 public repos</span>
-                  <span aria-hidden="true" className="text-cyber-accent transition-transform group-hover:translate-x-0.5">→</span>
-                </a>
-              </li>
-              <li>
-                <a
-                  href="https://tryhackme.com"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="group inline-flex min-h-[44px] items-center gap-2 rounded-md px-1 text-cyber-secondary transition-colors hover:text-cyber-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyber-brand"
-                >
-                  <Terminal size={16} className="text-cyber-brand" aria-hidden="true" />
-                  TryHackMe
-                  <span className="text-cyber-accent">· ongoing labs</span>
-                  <span aria-hidden="true" className="text-cyber-accent transition-transform group-hover:translate-x-0.5">→</span>
-                </a>
-              </li>
-              <li>
-                <a
-                  href="https://www.hackthebox.com"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="group inline-flex min-h-[44px] items-center gap-2 rounded-md px-1 text-cyber-secondary transition-colors hover:text-cyber-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyber-brand"
-                >
-                  <Terminal size={16} className="text-cyber-brand" aria-hidden="true" />
-                  Hack The Box
-                  <span className="text-cyber-accent">· preparing for the CPTS</span>
-                  <span aria-hidden="true" className="text-cyber-accent transition-transform group-hover:translate-x-0.5">→</span>
-                </a>
-              </li>
-              <li className="inline-flex min-h-[44px] items-center gap-2 px-1 text-cyber-secondary">
-                <GraduationCap size={16} className="flex-shrink-0 text-cyber-brand" aria-hidden="true" />
-                <span>
-                  <span className="whitespace-nowrap">ECE Paris</span>{' '}
-                  <span className="text-cyber-accent">· Cybersecurity Engineering graduate</span>
-                </span>
-              </li>
-            </ul>
-          </Reveal>
         </div>
       </div>
     </section>

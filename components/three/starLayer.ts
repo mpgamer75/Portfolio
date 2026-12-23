@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { LAYER_MATERIAL, SHARED } from './sceneShared';
 
 /*
- * Deep-sky layer — two draw calls behind everything else:
+ * Deep-sky layer — two draw calls behind everything else, and one in front:
  *
  *   NEBULA_MESH  one full-stage quad sampling a pre-rendered nebula plate
  *                (public/images/space/nebula.webp, same-origin, so the CSP's
@@ -10,12 +10,16 @@ import { LAYER_MATERIAL, SHARED } from './sceneShared';
  *                of what a procedural nebula would at 2x pixel density.
  *   STAR_POINTS  a seeded, three-depth starfield with a handful of bright
  *                stars that carry diffraction spikes.
+ *   DUST_LINES   motes hanging in the space around the camera. Invisible at
+ *                rest; the faster the camera travels, the longer they streak.
  *
- * Both are authored directly in clip space (x,y in -1..1, any aspect ratio), so
+ * The first two are authored directly in clip space (x,y in -1..1, any aspect ratio), so
  * the sky always fills the stage. Depth is faked in the vertex shader: each
  * layer slides by a different amount as the system turns, tilts, or the camera
  * dollies/trucks, and wraps around the edges — near stars drift faster than far
- * ones, and the nebula barely moves at all.
+ * ones, and the nebula barely moves at all. Turning the camera itself (the
+ * pilot's view) is different: a rotation moves the whole sky by the same
+ * amount, so `STAR_LOOK` slides every layer alike.
  */
 
 const FAR_COUNT = 760;
@@ -73,13 +77,14 @@ const VERTEX = /* glsl */ `
   uniform float uEnter;
   uniform vec2 uResolution;
   uniform vec3 uDrift; // x/y: slide (yaw, tilt, camera truck) in clip units; z: dolly
+  uniform vec2 uLook;  // where the camera has turned to, in clip units
   varying vec4 vStar; // rgb + alpha
   varying float vSpike;
 
   void main() {
     float layer = position.z;
     float depth = 0.3 + 0.35 * layer; // parallax factor: 0.3 far → 1.0 near
-    vec2 p = position.xy - uDrift.xy * depth;
+    vec2 p = position.xy - uDrift.xy * depth - uLook;
     p = mod(p + ${WRAP.toFixed(2)}, ${(WRAP * 2).toFixed(2)}) - ${WRAP.toFixed(2)};
     p *= 1.0 + uDrift.z * depth;
     gl_Position = vec4(p, 0.0, 1.0);
@@ -119,6 +124,8 @@ const FRAGMENT = /* glsl */ `
 
 /** x/y: parallax slide in clip units; z: dolly amount (scales the field about its centre). */
 export const STAR_DRIFT = new THREE.Vector3();
+/** x/y: slide of the whole sky, in clip units, as the camera itself turns. */
+export const STAR_LOOK = new THREE.Vector2();
 
 const MATERIAL = new THREE.ShaderMaterial({
   uniforms: {
@@ -127,6 +134,7 @@ const MATERIAL = new THREE.ShaderMaterial({
     uEnter: SHARED.uEnter,
     uResolution: SHARED.uResolution,
     uDrift: { value: STAR_DRIFT },
+    uLook: { value: STAR_LOOK },
   },
   vertexShader: VERTEX,
   fragmentShader: FRAGMENT,
@@ -156,11 +164,14 @@ export const NEBULA = { loaded: false, strength: 0 };
 const NEBULA_UNIFORMS = {
   uMap: { value: null as THREE.Texture | null },
   uStrength: { value: 0 },
+  /** 1 = the plate thins out at the top and bottom of the stage, 0 = it fills it. */
+  uFeather: { value: 1 },
 };
 
 const NEBULA_VERTEX = /* glsl */ `
   uniform vec2 uResolution;
   uniform vec3 uDrift;
+  uniform vec2 uLook;
   varying vec2 vUv;
   varying float vEdge;
   void main() {
@@ -171,7 +182,7 @@ const NEBULA_VERTEX = /* glsl */ `
       ? vec2(1.0, ${NEBULA_ASPECT.toFixed(4)} / stage)
       : vec2(stage / ${NEBULA_ASPECT.toFixed(4)}, 1.0);
     vec2 p = position.xy * fit / ${NEBULA_OVERSCAN.toFixed(2)};
-    p -= uDrift.xy * 0.085;
+    p -= uDrift.xy * 0.085 + uLook * fit / ${NEBULA_OVERSCAN.toFixed(2)};
     p *= 1.0 - uDrift.z * 0.12;
     vUv = p * 0.5 + 0.5;
     gl_Position = vec4(position.xy, 0.0, 1.0);
@@ -181,19 +192,29 @@ const NEBULA_VERTEX = /* glsl */ `
 const NEBULA_FRAGMENT = /* glsl */ `
   uniform sampler2D uMap;
   uniform float uStrength;
+  uniform float uFeather;
   varying vec2 vUv;
   varying float vEdge;
   float hash(vec2 p) {
     return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453);
   }
   void main() {
-    vec3 c = texture2D(uMap, clamp(vUv, 0.0, 1.0)).rgb;
+    // The view turns without end, the plate does not: sampled past its edge it
+    // used to smear its last column across the sky. It repeats sideways
+    // instead, and near the seam it hands over to its own middle, so there is
+    // nothing to see where one copy meets the next. Up and down it mirrors
+    // (only a pilot looks that far).
+    float x = fract(vUv.x);
+    float y = abs(mod(vUv.y + 1.0, 2.0) - 1.0);
+    float seam = 1.0 - smoothstep(0.02, 0.2, min(x, 1.0 - x));
+    vec3 c = texture2D(uMap, vec2(x, y)).rgb;
+    c = mix(c, texture2D(uMap, vec2(fract(x + 0.5), y)).rgb, seam);
     // Lift the black point out (the plate is added over the page, so its floor
     // must be exactly zero), then let the bright filaments bloom a little.
     c = max(c - 0.035, 0.0);
     c *= 1.0 + 0.9 * dot(c, vec3(0.3333));
     // Fade to nothing at the top and bottom so the stage has no visible edge.
-    float edge = 1.0 - smoothstep(0.62, 1.0, abs(vEdge));
+    float edge = 1.0 - smoothstep(0.62, 1.0, abs(vEdge)) * uFeather;
     c = c * uStrength * edge + (hash(gl_FragCoord.xy) - 0.5) / 255.0;
     gl_FragColor = vec4(max(c, 0.0), 0.0);
   }
@@ -210,6 +231,7 @@ const NEBULA_MATERIAL = new THREE.ShaderMaterial({
   uniforms: {
     uResolution: SHARED.uResolution,
     uDrift: { value: STAR_DRIFT },
+    uLook: { value: STAR_LOOK },
     ...NEBULA_UNIFORMS,
   },
   vertexShader: NEBULA_VERTEX,
@@ -251,7 +273,8 @@ export function loadNebula(): void {
 }
 
 /** Per-frame: eases the plate in once loaded; `target` dims it while something is pinned. */
-export function updateNebula(dt: number, target: number): void {
+export function updateNebula(dt: number, target: number, feather = 1): void {
+  NEBULA_UNIFORMS.uFeather.value = feather;
   const goal = NEBULA.loaded ? target : 0;
   NEBULA.strength += (goal - NEBULA.strength) * (1 - Math.exp(-dt * 1.6));
   NEBULA_UNIFORMS.uStrength.value = NEBULA.strength;
@@ -260,4 +283,79 @@ export function updateNebula(dt: number, target: number): void {
 /** Releases the plate's GPU copy (it re-uploads on next use). */
 export function disposeNebulaTexture(): void {
   NEBULA_UNIFORMS.uMap.value?.dispose();
+}
+
+/* ── Dust: what makes speed visible ───────────────────────────────────────── */
+
+const DUST_COUNT = 520;
+/** Edge of the cube of space, centred on the camera, that the motes fill. */
+const DUST_BOX = 26;
+
+const DUST_UNIFORMS = {
+  /** Camera position, and its velocity (units per second), in world space. */
+  uEye: { value: new THREE.Vector3() },
+  uVelocity: { value: new THREE.Vector3() },
+  uDust: { value: 0 },
+};
+
+const DUST_GEOMETRY = new THREE.BufferGeometry();
+{
+  const rand = mulberry32(0xd057);
+  const at = new Float32Array(DUST_COUNT * 6);
+  const tail = new Float32Array(DUST_COUNT * 2);
+  for (let i = 0; i < DUST_COUNT; i++) {
+    const p = [rand(), rand(), rand()];
+    at.set(p, i * 6);
+    at.set(p, i * 6 + 3);
+    tail[i * 2 + 1] = 1;
+  }
+  DUST_GEOMETRY.setAttribute('position', new THREE.BufferAttribute(at, 3));
+  DUST_GEOMETRY.setAttribute('aTail', new THREE.BufferAttribute(tail, 1));
+}
+
+export const DUST_LINES = new THREE.LineSegments(
+  DUST_GEOMETRY,
+  new THREE.ShaderMaterial({
+    uniforms: DUST_UNIFORMS,
+    vertexShader: /* glsl */ `
+      attribute float aTail;
+      uniform vec3 uEye;
+      uniform vec3 uVelocity;
+      uniform float uDust;
+      varying float vGlow;
+      void main() {
+        // The motes stay put in the world; the cube of them wraps round the camera.
+        const float B = ${DUST_BOX.toFixed(1)};
+        vec3 p = mod(position * B - uEye, B) - 0.5 * B + uEye;
+        p += uVelocity * 0.05 * aTail;
+        vec4 mv = viewMatrix * vec4(p, 1.0);
+        float d = -mv.z;
+        vGlow = uDust * (1.0 - aTail) * smoothstep(0.4, 2.0, d) * (1.0 - smoothstep(0.28 * B, 0.5 * B, d));
+        gl_Position = projectionMatrix * mv;
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      varying float vGlow;
+      void main() {
+        gl_FragColor = vec4(vec3(0.55, 1.0, 0.82) * vGlow, 0.0);
+      }
+    `,
+    ...LAYER_MATERIAL,
+  }),
+);
+DUST_LINES.frustumCulled = false;
+DUST_LINES.renderOrder = 20;
+DUST_LINES.visible = false;
+
+/** Per-frame: where the camera is and how fast it travels (world units per second). */
+export function updateDust(eye: THREE.Vector3, vx: number, vy: number, vz: number, base: number): void {
+  const speed = Math.hypot(vx, vy, vz);
+  const t = Math.min(1, Math.max(0, (speed - 5) / 26));
+  const glow = Math.max(base, t * t * (3 - 2 * t) * 0.8);
+  DUST_LINES.visible = glow > 0.01;
+  DUST_UNIFORMS.uDust.value = glow;
+  DUST_UNIFORMS.uEye.value.copy(eye);
+  // A streak longer than this says nothing more about speed.
+  const cap = speed > 60 ? 60 / speed : 1;
+  DUST_UNIFORMS.uVelocity.value.set(vx * cap, vy * cap, vz * cap);
 }

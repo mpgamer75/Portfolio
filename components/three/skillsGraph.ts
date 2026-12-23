@@ -7,7 +7,7 @@
  * randomness), so the system starts identically on every load. No React, no
  * three here; the mechanics, and each planet's orbit, are in orbitalMechanics.ts.
  *
- * NOTE: the skill lists mirror `skillCategories` in components/sections/SkillsSection.tsx
+ * NOTE: the skill lists mirror `SKILL_DOMAINS` in components/sections/skillsData.ts
  * (which is the accessible, on-page source of truth). Keep the two in sync.
  */
 

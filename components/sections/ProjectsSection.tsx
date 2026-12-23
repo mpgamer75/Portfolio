@@ -1,12 +1,11 @@
 'use client';
 
-import { useMemo, useState } from 'react';
-import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
-import { Layers, LayoutGrid, FolderOpen, Star } from 'lucide-react';
+import { useState } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
+import { Layers, LayoutGrid, FolderOpen } from 'lucide-react';
 import Folder from '@/components/ui/Folder';
 import ProjectsGrid from '@/components/ui/ProjectsGrid';
 import ProjectStack from '@/components/ui/ProjectStack';
-import ProjectPreview from '@/components/ui/ProjectPreview';
 import SectionHeading from '@/components/ui/SectionHeading';
 import { Reveal } from '@/components/ui/Reveal';
 import { useProjectModal } from '@/components/ui/ProjectModalProvider';
@@ -19,83 +18,23 @@ export default function ProjectsSection() {
   // The stack is the show, the grid is the overview, the folder is the toy.
   const [view, setView] = useState<ProjectView>('stack');
   const isMobile = useIsMobile();
-  const reduced = useReducedMotion();
   // The project modal is hoisted to page scope (ProjectModalProvider) so the
   // Skills constellation's detail card can open it too.
   const { openProject } = useProjectModal();
 
-  // Memoize the folder cards so the Folder doesn't reset its transitions on re-render.
-  const folderItems = useMemo(
-    () =>
-      projects.map((project) => (
-        <button
-          key={project.title}
-          type="button"
-          className="w-full h-full rounded-lg overflow-hidden relative cursor-pointer group block text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyber-brand"
-          onClick={(e) => {
-            e.stopPropagation();
-            openProject(project);
-          }}
-          aria-label={`Open ${project.title} details`}
-        >
-          <div className="w-full h-full bg-cyber-darker/90 rounded-lg flex flex-col items-center justify-between p-2 sm:p-3 transition-all duration-300 group-hover:scale-[1.02] active:scale-[0.98] group-hover:shadow-[0_0_20px_rgba(52,211,153,0.3)] border border-cyber-primary/30 group-hover:border-cyber-brand/70">
-            {/* Image slot — screenshot (blur-up) or an on-brand generated preview.
-                NOTE: the Folder scales its papers 2-3× with a CSS transform, so every
-                size here is in *layout* px (a 64px-tall paper renders ~190px tall).
-                That's why the type below is 7-10px: it reads at 20-30px on screen.
-                The slot gets a fixed layout height that leaves room for the caption,
-                so next/image `fill` never sees a zero-height parent. The Folder view
-                is opt-in, so nothing here is fetched at priority. */}
-            <div className="w-full h-[34px] flex-shrink-0 relative rounded-md overflow-hidden bg-cyber-dark/60 border border-cyber-primary/15 flex items-center justify-center mb-1">
-              <ProjectPreview project={project} isMobile={isMobile} priority={false} dense />
-              {project.featured && (
-                <span
-                  className="absolute top-0.5 left-0.5 z-10 flex h-2 w-2 items-center justify-center rounded-sm bg-cyber-brand text-cyber-darker shadow-[0_0_6px_rgba(52,211,153,0.5)]"
-                  aria-hidden="true"
-                >
-                  <Star size={5} strokeWidth={3} />
-                </span>
-              )}
-            </div>
-            {/* Title + tech badges */}
-            <div className="w-full flex-shrink-0 bg-cyber-darker/70 rounded-md px-1 py-0.5 border-t border-cyber-primary/15">
-              <h4 className="text-cyber-primary text-[9px] font-bold text-center truncate leading-tight mb-0.5 tracking-wide">
-                {project.title}
-              </h4>
-              <div className="flex justify-center gap-0.5 whitespace-nowrap">
-                <span className="text-[7px] font-mono leading-none text-cyber-secondary bg-cyber-primary/10 border border-cyber-primary/20 px-1 py-0.5 rounded">
-                  {project.tech[0]}
-                </span>
-                {project.tech.length > 1 && (
-                  <span
-                    className="text-[7px] font-mono leading-none text-cyber-brand bg-cyber-brand/15 border border-cyber-brand/40 px-1 py-0.5 rounded"
-                    title={project.tech.slice(1).join(', ')}
-                  >
-                    +{project.tech.length - 1}
-                  </span>
-                )}
-              </div>
-            </div>
-          </div>
-          <div className="absolute inset-0 bg-cyber-brand/0 group-hover:bg-cyber-brand/10 transition-colors duration-300 rounded-lg pointer-events-none" />
-        </button>
-      )),
-    [isMobile, openProject],
-  );
-
   return (
     <section
       id="projects"
-      className="relative py-16 sm:py-24 md:py-28 flex flex-col items-center justify-center px-4"
+      className="relative flex flex-col items-center justify-center py-20 md:py-28"
     >
-      <div className="w-full">
+      <div className="shell">
         {/* Heading + toggle reveal as one small block. The grid cards reveal
             themselves, so nothing tall ever waits on a single viewport threshold. */}
-        <Reveal>
-          <SectionHeading text="Projects" effect="rise" size="xl" />
+        <Reveal className="mb-8 flex flex-wrap items-end justify-between gap-x-10 gap-y-6 md:mb-12">
+          <SectionHeading text="Projects" effect="rise" align="left" size="xl" className="" />
 
           {/* View toggle */}
-          <div className="flex justify-center mb-8 sm:mb-10">
+          <div>
             <div
               className="inline-flex items-center gap-1 p-1 rounded-lg border border-cyber-primary/20 bg-cyber-darker/60"
               role="group"
@@ -137,21 +76,7 @@ export default function ProjectsSection() {
               exit={{ opacity: 0 }}
               transition={{ duration: 0.25 }}
             >
-              <div className="flex justify-center items-center h-48 sm:h-56 md:h-64">
-                <motion.div
-                  initial={reduced ? false : { y: 0 }}
-                  whileInView={reduced ? undefined : { y: [0, -8, 0] }}
-                  viewport={{ once: true, amount: 0.6 }}
-                  transition={{ duration: 0.7, delay: 0.5, times: [0, 0.5, 1] }}
-                >
-                  <Folder color="#34D399" size={isMobile ? 2 : 3} items={folderItems} />
-                </motion.div>
-              </div>
-
-              <p className="text-center text-cyber-accent text-readable font-mono mt-10 sm:mt-14 text-sm sm:text-base">
-                <span className="text-cyber-brand">&gt;</span> click the folder to open ·{' '}
-                {projects.length} highlighted projects · more on GitHub
-              </p>
+              <Folder projects={projects} onOpen={openProject} />
             </motion.div>
           ) : (
             <motion.div
